@@ -114,19 +114,49 @@ when the friend first opened the page.
   (approval tagged, swap byte-identical to Textile's, payout tagged
   and still the same transfer underneath).
 
-## What still needs a real bill
+## Production proof and remaining verification
 
-- A named person with a real bill (₦1,500 or more), the five answers,
-  and the USDT for it — they pay from their own wallet on the bill
-  page (see the funding step above). No one else funds it for them.
-- A redeploy of the site: the bills code ships in the repo, but the
-  live site serves `/api/bills` only after the next Production deploy
-  (which needs the Vercel identity code). Until then the worker logs
-  "the site doesn't serve /api/bills yet" and skips the bill pass
-  instead of failing.
-- There is no Celo testnet corridor, so the swap cannot be tested on
-  Sepolia. The first live swap is a real mainnet swap for a real bill,
-  with real USDT — it needs the user's go-ahead for that exact bill.
+The first recorded live bill is complete. It is included here as a
+production proof, not as a test fixture. The public bill page and Celo
+transaction receipts are the sources of truth; this repository does not
+contain the production database row or any private payer information.
+
+## Production proof: ₦1,500 Ajo bill
+
+- **Bill:** `bill_mx05v1li_qfeas3` (Ajo), paid from the customer's own
+  wallet. The customer funded approximately **1.042252 USDT**; the exact
+  funding transaction hash was not captured in the evidence available for
+  this repository update, so it is intentionally not claimed here.
+- **Swap:** [Celo mainnet transaction](https://celoscan.io/tx/0xb17b56edc70f08a74762406237d6b50f96cd3d51e7ba0df7c358f7d2024b6399)
+  converted **1.042252 USDT to 1,500 cNGN** (block 83955321). The cNGN
+  reached the Ikenga agent wallet before the supplier payout.
+- **Supplier payout:** [Celo mainnet transaction](https://celoscan.io/tx/0x64d8f857c5079f2e5df2d82a0476cc568cf8c36e6ead9a27d8b755d4c355ad23)
+  transferred **1,500 cNGN** from the agent wallet to the supplier wallet
+  recorded on the bill. The payer and supplier are distinct wallet
+  addresses. Their real-world relationship has not been independently
+  established.
+- **Approval:** A separate approval transaction hash was not present in the
+  evidence used for this documentation update; the approval step is therefore
+  not claimed as independently evidenced here.
+- **Attribution:** The payout is sent through Ikenga's tagged-send code path.
+  Whether Textile's own tag on the swap earns Ikenga attribution in the
+  hackathon indexer remains unresolved; see the caveat below.
+
+There is no Celo testnet Textile corridor, so the swap cannot be reproduced
+on Sepolia. These receipts document one real Celo mainnet run. The public
+bill page shows its recorded status and transaction links; access to the
+production database and worker logs is still required to independently
+reconstruct every off-chain step.
+
+## Earlier NEPA bill: outcome not verified
+
+The separate ₦1,500 NEPA bill `bill_mwwr6cx1_dg6hz3` was previously shown
+in the app as funded and watching the rate, with no `swapTxHash` recorded
+at that time. The bill had not reached a verified swap or supplier payout
+in the evidence available for this update. Do not describe it as paid or
+use it as completed-payment proof unless its current production record and
+on-chain receipts are checked. This is a historical observation, not a
+claim about its current live status.
 
 ## Where the code lives
 

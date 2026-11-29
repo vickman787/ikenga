@@ -173,6 +173,8 @@ An earlier completed cNGN job has a public funding-to-settlement trail:
 
 The public activity API reported **4 customer jobs across 4 customer wallets** when checked on **26 November 2026**. This is a dated snapshot, not a permanent counter. These historical receipts are separate from the illustrative tour graphics and do not establish a live x402 tool settlement or a completed bill conversion.
 
+The ₦1,500 Ajo bill has a separate recorded mainnet conversion and supplier payout. See the [bill-flow evidence and limitations](docs/naira-bill.md#production-proof-1500-ajo-bill), including the unresolved status of an earlier NEPA bill. The Ajo receipts do not establish the NEPA bill's outcome.
+
 ## Technology and repository layout
 
 Next.js 16, React 19, TypeScript, and Tailwind CSS power the interface. `viem` handles wallet interactions and chain reads. The server uses PostgreSQL or an in-memory development fallback, with Zod schemas and shared TypeScript packages. Contracts use Solidity and Foundry. The production web app is hosted on Vercel; the boss worker runs separately on a scheduled server.

@@ -1,9 +1,26 @@
 # Ikenga — judge path (Step 2)
 
-Step 2 turned the skeleton into a product that moves money on Celo — with
-one honest limit: the live Sepolia end-to-end job is **blocked on the user**,
-not on code. Everything below that is marked verified was checked on
-2026-11-21; everything marked blocked lists exactly what is missing.
+This document began as a Step 2 verification snapshot from 2026-11-21.
+It is retained as a historical checklist; the production bill proof below
+was added on 2026-11-29 and supersedes the old statement that no live swap
+had run. The Sepolia end-to-end job remains separate from the Celo mainnet
+bill flow because Textile has no Sepolia corridor.
+
+## Production bill proof (Celo mainnet)
+
+The ₦1,500 Ajo bill `bill_mx05v1li_qfeas3` completed. The recorded swap
+receipt is [0xb17b56edc70f08a74762406237d6b50f96cd3d51e7ba0df7c358f7d2024b6399](https://celoscan.io/tx/0xb17b56edc70f08a74762406237d6b50f96cd3d51e7ba0df7c358f7d2024b6399)
+(block 83955321; 1.042252 USDT to 1,500 cNGN). The supplier payout receipt is
+[0x64d8f857c5079f2e5df2d82a0476cc568cf8c36e6ead9a27d8b755d4c355ad23](https://celoscan.io/tx/0x64d8f857c5079f2e5df2d82a0476cc568cf8c36e6ead9a27d8b755d4c355ad23)
+(1,500 cNGN). See [`naira-bill.md`](naira-bill.md) for the evidence limits
+and full flow.
+
+The original payer-funding transaction hash was not captured in the
+available project evidence. The payer and supplier wallet addresses are
+different, but their real-world relationship is not independently known.
+Textile's swap attribution is also unresolved; the payout uses Ikenga's
+tagged-send path, but no indexer result is documented here. Do not claim
+those two points as independently proven until the evidence is obtained.
 
 ## Try it in 60 seconds
 
@@ -17,7 +34,7 @@ not on code. Everything below that is marked verified was checked on
    never hand-typed), `GET /api/jobs/<id>` (order + decisions + FX swaps +
    reconciliation).
 
-## What a judge can check now (verified 2026-11-21)
+## Historical implementation checks (verified 2026-11-21)
 
 - **Tests:** 132 TypeScript tests pass (9 skipped, all live-gated),
   **48 Foundry tests pass** (`forge test`, escrow + vault + invariants).
@@ -33,9 +50,10 @@ not on code. Everything below that is marked verified was checked on
   Retry header resolved: `PAYMENT-SIGNATURE` (v2). Live `/supported`
   verified: 10 mainnet assets, Sepolia USDC only.
 - **Textile FX:** full RFQ client (preview / levels / firm quote / submit /
-  cancel / executeSwap). Live read-only check: Celo USDT→cNGN levels —
-  min $1, max ≈ $42,442, 9 levels; $10 preview → 14,440.67 cNGN
-  (~₦1,444/USDT, 2 bps fee). No live swap has run (no funded wallet).
+  cancel / executeSwap). Live read-only check recorded earlier: Celo USDT→cNGN
+  levels — min $1, max ≈ $42,442, 9 levels; $10 preview → 14,440.67 cNGN
+  (~₦1,444/USDT, 2 bps fee). One live mainnet swap and supplier payout are
+  now documented above; further production runs are not implied.
 - **Self Agent ID:** real async gate (`@selfxyz/agent-sdk` 0.3.1, SDK
   lookup + direct registry read, sybil check, 1-hour cache, nullifier
   never returned/stored). Live Sepolia registry read verified: a random
@@ -50,34 +68,36 @@ not on code. Everything below that is marked verified was checked on
   work itself is still a labelled stub — the money path is real, the
   deliverable is not yet automated.
 
-## What is NOT yet checkable (blocked — needs the user)
+## Historical Sepolia checklist (snapshot from 2026-11-21)
 
 Run `pnpm --filter @ikenga/agent exec:sepolia` — it prints the blocked list
 (2/6 checks pass today: Sepolia RPC reachable, agent-run refuses
 fail-closed at the unregistered Self gate).
 
-1. **Named real user** (plan §3.1): who, what job, naira amount, supplier
-   wallet, deadline, minimum rate. Without this there is no live mainnet job.
+1. **Named real user** (plan §3.1): this was open in the original snapshot;
+   the Ajo bill above now provides a real obligation and supplier payout.
 2. **Self registration**: the user scans a real passport/ID in the Self app
    (testnet: mock documents only) — `self-agent register init --mode linked`,
    then `AGENT_PRIVATE_KEY` in `.env` only. Until then the gate refuses
    everything, by design.
 3. **Funding**: a funded test wallet + `X402_API_KEY` (dashboard, GitHub
-   sign-in) for the Sepolia USDC settlement; a small CELO balance for
-   deploy gas; $10–50 USDT for the one small mainnet swap.
+   sign-in) for Sepolia USDC settlement and a small CELO balance for deploy
+   gas remain requirements for that separate testnet run. The Ajo mainnet
+   bill funding and conversion are documented above.
 4. **Attribution tag**: the assigned `celo_…` code from Loops registration.
    `sendTagged()` refuses to send without it — by design.
 5. **Sepolia deploy**: contracts deploy + verify on Sepolia, then the
    Sepolia end-to-end job (escrow → x402 payment → accept → vault release).
-6. **Mainnet swap**: one small USDT→cNGN swap for the named user's real
-   obligation, only with the user's explicit approval for that amount and
-   that payee. Not a test, not automated.
+6. **Mainnet swap**: one USDT→cNGN swap and supplier payout completed for
+   the Ajo bill above. This does not prove repeatability or replace a
+   Sepolia escrow end-to-end run.
 
 ## Attribution caveat (found in Step 2)
 
 Textile's `includeAttribution` tags the swap with Textile's own code, not
 Ikenga's `celo_` hackathon code — whether the indexer credits a
-Textile-tagged swap to Ikenga is still open. The agent's own txs
+Textile-tagged swap is still open, including for the production swap above.
+The agent's own txs
 (registration, approval, cNGN payout, escrow/vault) are tagged with
 Ikenga's code via `sendTagged()`; x402 settlements carry no tag today
 (the facilitator submits them). Do not count x402 settlements for traction.
