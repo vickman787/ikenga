@@ -1,6 +1,6 @@
 import { requireJobAccess } from "@/lib/jobAccess";
 import { NextResponse } from "next/server";
-import { getChainConfig, getHire, getLedger, readEscrowOnchain, setHireStatus, startFreshRun, verifyTxReceipt } from "@/lib/jobs";
+import { getChainConfig, getHire, getLedger, getReport, readEscrowOnchain, setHireStatus, startFreshRun, verifyTxReceipt } from "@/lib/jobs";
 
 /**
  * POST /api/jobs/[id]/fund — confirm the $1 has landed in the escrow.
@@ -11,8 +11,8 @@ import { getChainConfig, getHire, getLedger, readEscrowOnchain, setHireStatus, s
  * reads the escrow itself: it must be FUNDED and hold at least $1. Only
  * then does the job move to "escrowed" — and the team starts straight
  * away, with no tap needed: the same start the /run route does
- * (Investigator gate, Self check record, empty report, in-progress).
- * If the start cannot happen (a failed check, no AI key), the job
+ * (Investigator and Self gates, empty report, in-progress).
+ * If the start cannot happen (a failed Investigator or Self check, no AI key), the job
  * stays escrowed and the customer can still tap "Start the work" —
  * the button stays as the manual fallback. The fund itself is never
  * refused because the start failed: the $1 is in, and the response
@@ -31,6 +31,22 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       { error: "Send the transaction hash for the $1 payment, so it can be checked onchain." },
       { status: 400 },
     );
+  }
+  if (hire.fundTxHash) {
+    if (hire.fundTxHash.toLowerCase() !== body.txHash!.toLowerCase()) {
+      return NextResponse.json({ error: "A different payment is already recorded for this job." }, { status: 409 });
+    }
+    const report = await getReport(id);
+    const autoStarted = report?.status === "in-progress" || report?.status === "delivered";
+    const autoStartError = autoStarted
+      ? undefined
+      : "This payment is already recorded. Open the job page to retry starting the work; the payment will not be submitted again.";
+    return NextResponse.json({
+      job: hire,
+      ...(report ? { report } : {}),
+      autoStarted,
+      ...(autoStartError ? { autoStartError } : {}),
+    });
   }
   if (!hire.escrowAddress) {
     return NextResponse.json(

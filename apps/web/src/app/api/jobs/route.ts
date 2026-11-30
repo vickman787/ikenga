@@ -1,6 +1,7 @@
 import { requireJobsAccess } from "@/lib/jobAccess";
 import { NextResponse } from "next/server";
 import { createHire, ledgerBackend, listHires } from "@/lib/jobs";
+import { checkIkengaSelfAgent } from "@/lib/selfGate";
 
 export async function GET(request: Request) {
   const access = await requireJobsAccess(request);
@@ -19,6 +20,8 @@ export async function POST(req: Request) {
     const access = await requireJobsAccess(req);
     if (access instanceof Response) return access;
     if (access.worker || typeof body.customerWallet !== "string" || body.customerWallet.toLowerCase() !== access.address!.toLowerCase()) return NextResponse.json({ error: "Create jobs with your verified wallet." }, { status: 403 });
+    const self = await checkIkengaSelfAgent();
+    if (!self.ok) return NextResponse.json({ error: self.error }, { status: self.status });
     const hire = await createHire(body);
     return NextResponse.json({ job: hire, demo: true }, { status: 201 });
   } catch (err) {

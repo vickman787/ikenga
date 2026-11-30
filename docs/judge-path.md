@@ -54,10 +54,14 @@ those two points as independently proven until the evidence is obtained.
   levels — min $1, max ≈ $42,442, 9 levels; $10 preview → 14,440.67 cNGN
   (~₦1,444/USDT, 2 bps fee). One live mainnet swap and supplier payout are
   now documented above; further production runs are not implied.
-- **Self Agent ID:** real async gate (`@selfxyz/agent-sdk` 0.3.1, SDK
-  lookup + direct registry read, sybil check, 1-hour cache, nullifier
-  never returned/stored). Live Sepolia registry read verified: a random
-  address is `NOT_REGISTERED`. No agent is registered yet.
+- **Self Agent ID:** `@selfxyz/agent-sdk` lookup plus direct registry read,
+  sybil check, 1-hour cache, nullifier never returned/stored. Current web
+  code checks Ikenga's configured agent before job creation, before escrow
+  registration (before customer funding), and again before work starts.
+  Refused or unavailable checks stop new work; funded jobs remain in escrow
+  and can use the existing refund flow. Unit tests cover verified and refused
+  responses. Production Self configuration and a live verified response
+  still need to be checked separately.
 - **ERC-8004:** registries verified read-only via cast (Sepolia
   `0x8004A818…`, mainnet `0x8004A169…`, `name() = "AgentIdentity"`).
   Registration script ready, not executed.

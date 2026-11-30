@@ -108,6 +108,7 @@ export function PayPanel({
   const [deployTxHash, setDeployTxHash] = useState<string | null>(null);
   const [fundTxHash, setFundTxHash] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [startWarning, setStartWarning] = useState<string | null>(null);
 
   // The wallet can change outside this panel (the hire form's "Change
   // wallet" button) — keep the panel's copy in step with the prop.
@@ -158,6 +159,27 @@ export function PayPanel({
         { payCurrency, priceAtomic, tokenAddress, vaultAddress },
         cfg,
       );
+      // If the wallet payment succeeded but saving its receipt failed, retry
+      // the server confirmation with the same hash instead of funding twice.
+      if (fundTxHash) {
+        setProgress("Saving your payment…");
+        const fundRes = await fetch(`/api/jobs/${jobId}/fund`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ txHash: fundTxHash }),
+        });
+        const fundData = (await fundRes.json().catch(() => ({}))) as {
+          error?: string;
+          autoStarted?: boolean;
+          autoStartError?: string;
+        };
+        if (!fundRes.ok) throw new Error(fundData.error ?? "Could not confirm the payment yet. Please retry shortly.");
+        if (fundData.autoStarted === false) setStartWarning(fundData.autoStartError ?? "Your payment is safe in escrow, but the team has not started yet. Open the job to retry.");
+        setProgress(null);
+        setDone(true);
+        onPaid?.();
+        return;
+      }
       // Check the wallet holds enough before deploying anything — a
       // short wallet would waste the deploy fee and still not pay.
       const balance = await readTokenBalance(cfg, acct, payWith.token);
@@ -178,19 +200,20 @@ export function PayPanel({
         deployHash = deployed.txHash;
         setEscrowAddress(esc);
         setDeployTxHash(deployHash);
-        setProgress("Saving your escrow…");
-        const res = await fetch(`/api/jobs/${jobId}/escrow`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ escrowAddress: esc, txHash: deployHash }),
-        });
-        const d = (await res.json().catch(() => ({}))) as { error?: string };
-        if (!res.ok) {
-          throw new Error(
-            d.error ??
-              "Could not save the escrow. Your escrow is set up on the chain — try paying again and it will be picked up.",
-          );
-        }
+      }
+
+      // Repeat the server gate on every attempt, including retries after a
+      // failed save, so a previously deployed escrow cannot bypass it.
+      if (!esc || !deployHash) throw new Error("Set up the escrow before paying.");
+      setProgress("Checking Ikenga's Self Agent ID and saving your escrow…");
+      const escrowRes = await fetch(`/api/jobs/${jobId}/escrow`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ escrowAddress: esc, txHash: deployHash }),
+      });
+      const escrowData = (await escrowRes.json().catch(() => ({}))) as { error?: string };
+      if (!escrowRes.ok) {
+        throw new Error(escrowData.error ?? "Ikenga could not verify its Self Agent ID. No funds were sent to the escrow.");
       }
 
       const { fundTxHash: fundHash } = await approveAndFund({
@@ -210,13 +233,18 @@ export function PayPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ txHash: fundHash }),
       });
-      const fundData = (await fundRes.json().catch(() => ({}))) as { error?: string };
+      const fundData = (await fundRes.json().catch(() => ({}))) as {
+        error?: string;
+        autoStarted?: boolean;
+        autoStartError?: string;
+      };
       if (!fundRes.ok) {
         throw new Error(
           fundData.error ??
             `Your ${amount} is in escrow, but we could not save the payment. Tell us and we will sort it out.`,
         );
       }
+      if (fundData.autoStarted === false) setStartWarning(fundData.autoStartError ?? "Your payment is safe in escrow, but the team has not started yet. Open the job to retry.");
       setProgress(null);
       setDone(true);
       onPaid?.();
@@ -248,8 +276,9 @@ export function PayPanel({
           Paid — your {amount} is in escrow.
         </p>
         <p style={{ marginTop: 6, color: "var(--ink-2)" }}>
-          The team can start now. If you turn the work down, the {amount} comes
-          back to your wallet.
+          {startWarning
+            ? `The team has not started yet: ${startWarning} Your ${amount} remains in escrow; use the existing refund option if needed.`
+            : `The team can start now. If you turn the work down, the ${amount} comes back to your wallet.`}
         </p>
         {fundTxHash && chain && (
           <p style={{ marginTop: 8 }}>

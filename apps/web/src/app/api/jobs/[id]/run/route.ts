@@ -1,5 +1,6 @@
 import { requireJobAccess } from "@/lib/jobAccess";
 import { NextResponse } from "next/server";
+import { checkIkengaSelfAgent } from "@/lib/selfGate";
 import { creativeRevisionProgress, revisionProgress, type CreativeJobType } from "@ikenga/agent";
 import {
   creativeToProgress,
@@ -43,8 +44,8 @@ import {
  * No money moves in this route itself — the $1 is already in the
  * job's escrow before this route will start anything (see the fresh-start
  * gate below), and accepting or turning the work down moves it onchain
- * from the job page. The agent's Self check is recorded honestly — when
- * it is still pending, the page says so. The AI key (OPENAI_API_KEY)
+ * from the job page. The agent's Self Agent ID is rechecked before work starts; a refused or unavailable check leaves the job in escrow.
+ * The AI key (OPENAI_API_KEY)
  * is a server env var; without it this route says plainly that the AI
  * is not connected yet.
  *
@@ -78,12 +79,35 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   // reusing the pages Scout already read (or the facts already read).
   if (existing && existing.status === "delivered" && revisionNote) {
     if(hire.deliverableTxHash)return NextResponse.json({error:"This delivery already has a finalized receipt. Its content must stay unchanged."},{status:409});
+    const self = await checkIkengaSelfAgent();
+    const ledger = await getLedger();
+    if (self.verification) {
+      const verification = self.verification;
+      await ledger.recordSelfVerification({
+        id: `self_${id}_revision_${Date.now()}`,
+        agentId: verification.agentId,
+        agentAddress: verification.agentAddress,
+        verified: verification.verified,
+        reason: verification.reason,
+        expiresAt: verification.expiresAt ?? null,
+        checkedAt: verification.checkedAt,
+      });
+      await ledger.appendDecision({
+        id: `dec_${id}_self_revision_${Date.now()}`,
+        orderId: id,
+        kind: verification.verified ? "self-verify" : "self-refuse",
+        reason: verification.verified ? "Agent identity verified before a free revision." : `Agent identity not verified (${verification.reason}) — the revision did not start.`,
+        amountMicroUsdc: 0,
+        signature: "0xikenga-step2",
+        entry: `self|revision|${verification.verified}|${verification.reason}|0`,
+      });
+    }
+    if (!self.ok) return NextResponse.json({ error: self.error }, { status: self.status });
     const stored = isReport
       ? progressToReport(revisionProgress(reportToProgress(existing, hire.description), revisionNote))
       : progressToCreative(
           creativeRevisionProgress(creativeToProgress(existing, hire.description, hire.jobType as CreativeJobType), revisionNote),
         );
-    const ledger=await getLedger();
     const started=await ledger.startReportRun(id,stored);
     if(!started)return NextResponse.json({error:"This job is already running or has no remaining AI budget."},{status:409});
     const job = await getHire(id);
