@@ -6,7 +6,7 @@ import { signToken, SESSION_COOKIE } from "@/lib/walletSession";
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryLedger } from "@ikenga/ledger";
-import { createHire, getHire, getLedger, getReport, setHireStatus, setLedgerForTests, startFreshRun } from "@/lib/jobs";
+import { createHire, emptyStoredCreative, getHire, getLedger, getReport, setHireStatus, setLedgerForTests, setReport, startFreshRun } from "@/lib/jobs";
 import { POST as postEscrow } from "./escrow/route.js";
 import { POST as postFund } from "./fund/route.js";
 import { POST as postDecision } from "./decision/route.js";
@@ -123,6 +123,15 @@ describe("escrow → fund → run flow", () => {
     const started = await post(postRun, hire.id, {});
     expect(started.status).toBe(202);
     expect((await getHire(hire.id))?.status).toBe("in-progress");
+
+    // Retrying the same receipt returns the existing run instead of
+    // resetting the in-progress report back to its initial stage.
+    const progressBeforeRetry = await getReport(hire.id);
+    const retriedFunding = await post(postFund, hire.id, { txHash: FUND_TX });
+    expect(retriedFunding.status).toBe(200);
+    expect(retriedFunding.body.autoStarted).toBe(true);
+    expect(retriedFunding.body.report).toEqual(progressBeforeRetry);
+    expect(await getReport(hire.id)).toEqual(progressBeforeRetry);
   });
 
   it("funding starts the run, but a failed Investigator check leaves the job escrowed with the button available", async () => {
@@ -199,6 +208,29 @@ describe("escrow → fund → run flow", () => {
     expect((await getHire(hire.id))?.status).toBe("escrowed");
     expect(await getReport(hire.id)).toBeNull();
     expect((await ledger.listDecisions(hire.id)).some((decision) => decision.kind === "self-refuse")).toBe(true);
+  });
+
+  it("refuses to start a delivered-job revision if Self is unverified", async () => {
+    const hire = await createHire({ jobType: "flyers", description: "Flyers for a market stall", customerWallet: CUSTOMER });
+    await setHireStatus(hire.id, "delivered");
+    const delivered = emptyStoredCreative("flyers");
+    delivered.status = "delivered";
+    delivered.deliveredAt = new Date().toISOString();
+    await setReport(hire.id, delivered);
+    mockVerifySelf.mockResolvedValue({
+      agentId: null,
+      agentAddress: "0x0000000000000000000000000000000000000000",
+      verified: false,
+      reason: "NOT_REGISTERED",
+      checkedAt: new Date().toISOString(),
+    });
+
+    const revision = await post(postRun, hire.id, { revisionNote: "Please correct the wording." });
+    expect(revision.status).toBe(403);
+    expect(revision.body.error).toMatch(/Self Agent ID is not verified/);
+    expect(await getReport(hire.id)).toEqual(delivered);
+    const decisions = await (await getLedger()).listDecisions(hire.id);
+    expect(decisions.some((d) => d.kind === "self-refuse")).toBe(true);
   });
   it("refuses an escrow that belongs to someone else, or isn't a contract", async () => {
     const hire = await createHire({ jobType: "flyers", description: "Flyers", customerWallet: CUSTOMER });

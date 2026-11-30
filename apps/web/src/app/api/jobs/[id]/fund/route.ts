@@ -1,6 +1,6 @@
 import { requireJobAccess } from "@/lib/jobAccess";
 import { NextResponse } from "next/server";
-import { getChainConfig, getHire, getLedger, readEscrowOnchain, setHireStatus, startFreshRun, verifyTxReceipt } from "@/lib/jobs";
+import { getChainConfig, getHire, getLedger, getReport, readEscrowOnchain, setHireStatus, startFreshRun, verifyTxReceipt } from "@/lib/jobs";
 
 /**
  * POST /api/jobs/[id]/fund — confirm the $1 has landed in the escrow.
@@ -31,6 +31,22 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       { error: "Send the transaction hash for the $1 payment, so it can be checked onchain." },
       { status: 400 },
     );
+  }
+  if (hire.fundTxHash) {
+    if (hire.fundTxHash.toLowerCase() !== body.txHash!.toLowerCase()) {
+      return NextResponse.json({ error: "A different payment is already recorded for this job." }, { status: 409 });
+    }
+    const report = await getReport(id);
+    const autoStarted = report?.status === "in-progress" || report?.status === "delivered";
+    const autoStartError = autoStarted
+      ? undefined
+      : "This payment is already recorded. Open the job page to retry starting the work; the payment will not be submitted again.";
+    return NextResponse.json({
+      job: hire,
+      ...(report ? { report } : {}),
+      autoStarted,
+      ...(autoStartError ? { autoStartError } : {}),
+    });
   }
   if (!hire.escrowAddress) {
     return NextResponse.json(
