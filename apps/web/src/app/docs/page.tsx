@@ -16,7 +16,7 @@ const technology = [
   ["Celo & escrow", "Celo mainnet (chain ID 42220) records job payments and settlements. Every job has its own escrow address; there is no universal job-payment address."],
   ["Textile FX", "Provides exchange previews and executable quotes for the USDT-to-cNGN supplier-payment flow."],
   ["x402", "Supports approved agent tool payments with payee checks and spending caps. It does not mean every model request is paid through x402: OpenAI calls are billed to the configured provider account."],
-  ["Self Agent ID", "Integrates human-backed agent verification. Verification outcomes are recorded; an agent registration alone does not prove a current successful Self verification."],
+  ["Self Agent ID", "Ikenga checks its human-backed agent identity before a paid job is created and before work starts. Unverified or unavailable checks stop the job. An agent registration alone does not prove a current successful Self verification."],
   ["ERC-8004", "Ikenga’s public agent identity is registration 10106 on Celo. This registration is separate from Self verification."],
   ["The AI CFO", "Applies coded pricing, budgets, FX decisions, and transaction checks. Decision records form a hash chain for consistency checks; a matching chain does not prove a model’s factual claims are correct."],
 ];

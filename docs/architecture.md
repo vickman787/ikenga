@@ -69,7 +69,7 @@ Bill funds are held in the agent wallet, not a creative-job escrow. Recorded fun
 
 ## Identity, tools, and authority
 
-Self Agent ID integration checks the configured agent using the SDK and registry reads. The standalone payment runner can refuse an unverified agent; the web generation path records Self outcomes without discarding a job when the check fails. ERC-8004 is a separate public registration: Ikenga is agent `10106`. Neither integration substitutes for the escrow's own customer and settlement checks.
+Self Agent ID integration checks the configured agent using the SDK and registry reads. The standalone payment runner and web job flow refuse to serve an unverified agent. The website checks Self before creating a job, before registering escrow (and therefore before customer funding), and again before starting generation. ERC-8004 is a separate public registration: Ikenga is agent `10106`. Neither integration substitutes for the escrow's own customer and settlement checks.
 
 The x402 package supports capped payments to approved, pinned tool payees. OpenAI generation uses the configured provider account. Do not treat x402 support as evidence that every live model call has an on-chain tool-payment receipt.
 

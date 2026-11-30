@@ -145,7 +145,7 @@ export default function WorkspaceHome({ live, children }: { live: Live; children
           ["How fast is it?", "Jobs run in stages over a few minutes, depending on the service and model availability. Follow the actual steps on your job page."],
           ["Is it really $1?", "Each job costs 1 USDT or the equivalent cNGN amount at the live rate. The cNGN price is fixed when you create the job. Blockchain network fees are separate."],
           ["Who does the work?", "Ten AI roles handle research, reading, writing, design, production, investigation, analysis, auditing, and delivery. The roles used depend on the service you choose."],
-          ["What is Self Agent ID?", "Self Agent ID is the agent identity verification integration. The app records the outcome of its checks in the existing ledger."],
+          ["What is Self Agent ID?", "Self Agent ID verifies the human-backed Ikenga agent. Ikenga checks it before creating a paid job and again before work starts; if verification is refused or unavailable, the job will not proceed."],
           ["Is Ikenga live on Celo mainnet?", "Yes. The original escrow and vault configuration uses Celo mainnet. Existing jobs retain their original records and contract addresses."],
           ["Is my information private?", "Your job history, briefs, and delivered work require a verified wallet sign-in. Public activity shows totals only. Blockchain transactions and any content you choose to publish remain public."]
         ].map(([question, answer]) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}</div></section>

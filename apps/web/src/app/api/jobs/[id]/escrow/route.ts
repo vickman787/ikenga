@@ -1,6 +1,7 @@
 import { requireJobAccess } from "@/lib/jobAccess";
 import { NextResponse } from "next/server";
 import { getChainConfig, getHire, getLedger, readEscrowOnchain } from "@/lib/jobs";
+import { checkIkengaSelfAgent } from "@/lib/selfGate";
 
 /**
  * POST /api/jobs/[id]/escrow — register the job's own JobEscrow contract.
@@ -20,6 +21,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (denial) return denial;
   const hire = await getHire(id);
   if (!hire) return NextResponse.json({ error: "Job not found" }, { status: 404 });
+  const self = await checkIkengaSelfAgent();
+  if (!self.ok) return NextResponse.json({ error: self.error }, { status: self.status });
   const body = (await req.json().catch(() => ({}))) as { escrowAddress?: string; txHash?: string };
   if (!/^0x[0-9a-fA-F]{40}$/.test(body.escrowAddress ?? "")) {
     return NextResponse.json(

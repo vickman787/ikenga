@@ -11,8 +11,8 @@ import { getChainConfig, getHire, getLedger, readEscrowOnchain, setHireStatus, s
  * reads the escrow itself: it must be FUNDED and hold at least $1. Only
  * then does the job move to "escrowed" — and the team starts straight
  * away, with no tap needed: the same start the /run route does
- * (Investigator gate, Self check record, empty report, in-progress).
- * If the start cannot happen (a failed check, no AI key), the job
+ * (Investigator and Self gates, empty report, in-progress).
+ * If the start cannot happen (a failed Investigator or Self check, no AI key), the job
  * stays escrowed and the customer can still tap "Start the work" —
  * the button stays as the manual fallback. The fund itself is never
  * refused because the start failed: the $1 is in, and the response

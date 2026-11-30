@@ -589,8 +589,8 @@ export type StartFreshRunResult =
  * Gates, in order: the job must exist and be escrowed (the $1 in); the
  * AI key must be set; Investigator checks the escrow onchain and every
  * check is written to the money log (a failed check, or an unreadable
- * chain, leaves the job escrowed); the Self check is recorded honestly
- * but never blocks the work. Then the status moves to in-progress and
+ * chain, leaves the job escrowed); Self Agent ID is a fail-closed gate;
+ * a refused or unavailable check leaves the job escrowed. Then the status moves to in-progress and
  * an empty report is stored — the stages run one at a time through
  * /run/step after that, driven by the job page while it is open, or by
  * the boss worker when it is not.
@@ -656,11 +656,11 @@ export async function startFreshRun(id: string): Promise<StartFreshRunResult> {
   if (!investigation.passed) {
     return { ok: false, status: 400, error: investigation.summary };
   }
-  // Record the Self check honestly — it governs payment, and the $1 is
-  // held in escrow for this job.
+  // Fail closed: Self Agent ID is a service gate, not just an audit note.
+  // The normal web flow checks Self before escrow setup and customer funding.
   try {
     const agentAddress = (process.env.SELF_AGENT_ADDRESS ?? "0x0000000000000000000000000000000000000000") as `0x${string}`;
-    const self = await verifySelfAgentId(agentAddress, process.env.SELF_AGENT_ID);
+    const self = await verifySelfAgentId(agentAddress, process.env.SELF_AGENT_ID, { forceRefresh: true });
     await ledger.recordSelfVerification({
       id: `self_${id}_${Date.now()}`,
       agentId: self.agentId,
@@ -681,8 +681,15 @@ export async function startFreshRun(id: string): Promise<StartFreshRunResult> {
       signature: "0xikenga-step2",
       entry: `self|${self.verified}|${self.reason}|0`,
     });
+    if (!self.verified) {
+      return {
+        ok: false,
+        status: self.reason === "CHAIN_UNREADABLE" || self.reason === "VERIFICATION_FAILED" ? 503 : 403,
+        error: `Ikenga's Self Agent ID is not verified (${self.reason}). The job has not started; its funds remain in escrow, where you can use the existing refund option.`,
+      };
+    }
   } catch (err) {
-    // A failed identity check never stops the work — it is logged.
+    // A failed identity check must stop the work; the escrow is untouched.
     await ledger.appendDecision({
       id: `dec_${id}_self_${Date.now()}`,
       orderId: id,
@@ -692,6 +699,11 @@ export async function startFreshRun(id: string): Promise<StartFreshRunResult> {
       signature: "0xikenga-step2",
       entry: `self|check-failed|0`,
     });
+    return {
+      ok: false,
+      status: 503,
+      error: `Ikenga could not verify its Self Agent ID. The job has not started; its funds remain in escrow. Please retry shortly. (${err instanceof Error ? err.message : "unknown error"})`,
+    };
   }
 
   const initial = isReport ? emptyStoredReport() : emptyStoredCreative(hire.jobType);

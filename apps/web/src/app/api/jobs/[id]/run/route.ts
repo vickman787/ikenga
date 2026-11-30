@@ -43,8 +43,8 @@ import {
  * No money moves in this route itself — the $1 is already in the
  * job's escrow before this route will start anything (see the fresh-start
  * gate below), and accepting or turning the work down moves it onchain
- * from the job page. The agent's Self check is recorded honestly — when
- * it is still pending, the page says so. The AI key (OPENAI_API_KEY)
+ * from the job page. The agent's Self Agent ID is rechecked before work starts; a refused or unavailable check leaves the job in escrow.
+ * The AI key (OPENAI_API_KEY)
  * is a server env var; without it this route says plainly that the AI
  * is not connected yet.
  *

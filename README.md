@@ -116,7 +116,7 @@ The CFO's prices, limits, FX decisions, and transaction checks are code. Models 
 | OpenAI | Content generation and independent audit-model calls, billed through the configured server-side OpenAI account |
 | ERC-8021 attribution | Tags the app's own supported transaction sends; Textile swap calldata is preserved, and facilitator-submitted x402 settlements are a separate attribution case |
 
-Self Agent ID and ERC-8004 are different checks. An ERC-8004 registration is not proof of a current Self verification. The standalone agent payment path can refuse unverified agents; the web generation flow records Self results without treating a failed lookup as a reason to discard the customer's work. The escrow's on-chain acceptance rules remain separate from those identity checks.
+Self Agent ID and ERC-8004 are different checks. An ERC-8004 registration is not proof of a current Self verification. The standalone payment runner and web job flow both fail closed when Ikenga's Self Agent ID is unverified. The web checks run before job creation and escrow funding, then again before generation starts. If a later recheck fails, the existing escrow remains available through its current refund flow. The escrow's on-chain acceptance rules remain separate from those identity checks.
 
 ## Architecture
 

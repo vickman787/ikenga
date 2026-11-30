@@ -6,7 +6,7 @@ import { signToken, SESSION_COOKIE } from "@/lib/walletSession";
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryLedger } from "@ikenga/ledger";
-import { createHire, getHire, getLedger, getReport, setLedgerForTests } from "@/lib/jobs";
+import { createHire, getHire, getLedger, getReport, setHireStatus, setLedgerForTests, startFreshRun } from "@/lib/jobs";
 import { POST as postEscrow } from "./escrow/route.js";
 import { POST as postFund } from "./fund/route.js";
 import { POST as postDecision } from "./decision/route.js";
@@ -153,6 +153,53 @@ describe("escrow → fund → run flow", () => {
     expect((await getHire(hire.id))?.status).toBe("escrowed");
   });
 
+  it("refuses escrow registration when Ikenga's Self Agent ID is unverified", async () => {
+    const hire = await createHire({ jobType: "flyers", description: "Flyers", customerWallet: CUSTOMER });
+    mockVerifySelf.mockResolvedValue({
+      agentId: null,
+      agentAddress: "0x0000000000000000000000000000000000000000",
+      verified: false,
+      reason: "NOT_REGISTERED",
+      checkedAt: new Date().toISOString(),
+    });
+
+    const response = await post(postEscrow, hire.id, { escrowAddress: ESCROW, txHash: DEPLOY_TX });
+    const after = await getHire(hire.id);
+
+    expect(response.status).toBe(403);
+    expect(response.body.error).toMatch(/Self Agent ID is not verified/);
+    expect(response.body.error).toMatch(/No job payment was requested/);
+    expect(mockReadEscrow).not.toHaveBeenCalled();
+    expect(after?.escrowAddress).toBeNull();
+    expect(after?.status).toBe("draft");
+  });
+  it("does not start funded work when Self verification is refused", async () => {
+    const hire = await createHire({ jobType: "flyers", description: "Flyers", customerWallet: CUSTOMER });
+    const ledger = await getLedger();
+    await ledger.updateOrderEscrow(hire.id, { escrowAddress: ESCROW, fundTxHash: FUND_TX });
+    await setHireStatus(hire.id, "escrowed");
+    mockReadEscrow.mockResolvedValue({
+      exists: true, customer: CUSTOMER, vault: VAULT, token: TOKEN, state: 1, tokenBalance: 1_000_000n,
+    });
+    mockVerifySelf.mockResolvedValue({
+      agentId: null,
+      agentAddress: "0x0000000000000000000000000000000000000000",
+      verified: false,
+      reason: "NOT_REGISTERED",
+      checkedAt: new Date().toISOString(),
+    });
+
+    const result = await startFreshRun(hire.id);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.status).toBe(403);
+      expect(result.error).toMatch(/funds remain in escrow/);
+    }
+    expect((await getHire(hire.id))?.status).toBe("escrowed");
+    expect(await getReport(hire.id)).toBeNull();
+    expect((await ledger.listDecisions(hire.id)).some((decision) => decision.kind === "self-refuse")).toBe(true);
+  });
   it("refuses an escrow that belongs to someone else, or isn't a contract", async () => {
     const hire = await createHire({ jobType: "flyers", description: "Flyers", customerWallet: CUSTOMER });
     mockReadEscrow.mockResolvedValue({
