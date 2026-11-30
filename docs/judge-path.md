@@ -57,16 +57,19 @@ those two points as independently proven until the evidence is obtained.
 - **Self Agent ID:** real async gate (`@selfxyz/agent-sdk` 0.3.1, SDK
   lookup + direct registry read, sybil check, 1-hour cache, nullifier
   never returned/stored). Live Sepolia registry read verified: a random
-  address is `NOT_REGISTERED`. No agent is registered yet.
+  address is `NOT_REGISTERED`. No mainnet Self registration or current
+  verification for agent #213 is evidenced by this repository snapshot.
 - **ERC-8004:** registries verified read-only via cast (Sepolia
   `0x8004A818…`, mainnet `0x8004A169…`, `name() = "AgentIdentity"`).
   Registration script ready, not executed.
-- **Ledger/agent:** hash-chained log now stores full entry text and
-  verifies from it; `reconcile()` settles only with a tx hash; the agent
-  loop is real (price → Self gate → work → x402 tool payments → FX leg →
-  cNGN payout), with `decide()`/`decideFx()` pure and tested. The creative
-  work itself is still a labelled stub — the money path is real, the
-  deliverable is not yet automated.
+- **Ledger/agent:** hash-chained log stores full entry text and verifies
+  from it; `reconcile()` settles only with a tx hash. The standalone
+  `AgentRunner` has a Self gate before work and an explicit Self check at
+  the x402 payment boundary; tests use mocked verification and payment
+  dependencies. This runner is not invoked by the production web job flow,
+  which records Self outcomes without blocking a customer's job. No live
+  Self-gated x402 payment is demonstrated here. The creative work itself
+  remains partly automated; see the delivery-upgrade notes.
 
 ## Historical Sepolia checklist (snapshot from 2026-11-21)
 

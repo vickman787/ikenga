@@ -249,6 +249,17 @@ export class AgentRunner {
     // Tool payments via x402, pinned payees only, no-double-pay.
     const toolPayments: RunJobResult["toolPayments"] = [];
     for (const call of input.toolCalls ?? []) {
+      // Keep the identity requirement at the spending boundary too. The
+      // earlier decision currently returns before this loop when Self is
+      // unverified; this check is defense in depth if the job decision flow
+      // is changed later. It must never prevent the customer's existing
+      // escrow/refund paths from running outside this tool-payment runner.
+      if (!decision.selfVerified) {
+        const reason = "x402 payment refused: agent Self identity is not verified.";
+        await this.log(input.orderId, "self-refuse", reason, 0);
+        toolPayments.push({ service: call.service, status: "refused" });
+        continue;
+      }
       const check = this.tools.checkPayment(call.service, call.payTo, call.amountAtomic);
       if (!check.ok) {
         await this.log(input.orderId, "refuse", check.reason, 0);

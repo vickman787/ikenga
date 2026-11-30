@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { decide, AgentRunner } from "./agent.js";
 import { MemoryLedger } from "@ikenga/ledger";
 import type { SelfVerificationResult } from "@ikenga/payments";
@@ -64,6 +64,27 @@ describe("AgentRunner.runJob()", () => {
     expect(result.decision.action).toBe("refuse");
     const decisions = await ledger.listDecisions(base.orderId);
     expect(decisions.some((d) => d.kind === "self-refuse")).toBe(true);
+  });
+
+  it("never invokes the x402 payer for an unverified agent", async () => {
+    const ledger = new MemoryLedger();
+    const runner = new AgentRunner(ledger);
+    const payTool = vi.fn(async () => ({ status: "settled" as const, txHash: "0xshould-not-pay", reason: "" }));
+    runner.registerToolSeller("market-data", "0x0000000000000000000000000000000000000002", "100000", "USDT");
+
+    const result = await runner.runJob(
+      {
+        ...base,
+        orderId: "ord_unverified_x402",
+        toolCalls: [{ service: "market-data", payTo: "0x0000000000000000000000000000000000000002", amountAtomic: "10000", asset: "USDT" }],
+      },
+      { verifySelf: async () => unverifiedSelf(), payTool },
+    );
+
+    expect(result.decision.action).toBe("refuse");
+    expect(result.toolPayments).toEqual([]);
+    expect(payTool).not.toHaveBeenCalled();
+    expect(await ledger.reconcile("ord_unverified_x402")).toMatchObject({ settled: 0, unresolved: 0, failed: 0 });
   });
 
   it("proceeds for a verified agent, refuses an unpinned tool payment, and records an FX refusal", async () => {
