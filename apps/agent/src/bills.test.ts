@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { decodeFunctionData, parseAbi, type Hex } from "viem";
-import { appendAttribution, parseAttribution } from "@ikenga/payments";
+import { decodeFunctionData, encodeFunctionData, parseAbi, type Hex } from "viem";
+import { appendAttribution, parseAttribution, toDataSuffix } from "@ikenga/payments";
 import {
   billBuyAmountAtomic,
   CNGN_ADDRESS,
@@ -24,7 +24,27 @@ const SUPPLIER = "0x00000000000000000000000000000000000000aa";
 const SWAP_DATA = "0xabcdef0123456789";
 const APPROVAL_DATA = "0x095ea7b3000000000000000000000000a9aa0a64769cbed4d3b1ceb4df01cde915c235b3000000000000000000000000000000000000000000000000000000000000351d4";
 
-function fakeQuote(overrides: { buyAmount?: string; takerPays?: string; rateRay?: string; attributionSuffix?: string | null } = {}) {
+/**
+ * A realistic Textile-attributed swap: an executeBatch-style call whose
+ * calldata ends with a genuine ERC-8021 schema-0 suffix carrying
+ * Textile's own code plus Ikenga's assigned builder code — what the
+ * firm-quote request (includeAttribution + builderCodes) asks Textile to
+ * return. Built with the real tag library, not hand-sliced marker bytes.
+ */
+const REACTOR_ABI = parseAbi(["function executeBatch((bytes order, bytes signature)[] orders) returns (bytes)"]);
+const TEXTILE_CODE = "textile_api";
+const COMBINED_SUFFIX = toDataSuffix([TEXTILE_CODE, TAG]);
+
+function combinedSuffixSwapData(): Hex {
+  const body = encodeFunctionData({
+    abi: REACTOR_ABI,
+    functionName: "executeBatch",
+    args: [[{ order: "0x1111", signature: "0x2222" }]],
+  });
+  return `${body}${COMBINED_SUFFIX.slice(2)}` as Hex;
+}
+
+function fakeQuote(overrides: { buyAmount?: string; takerPays?: string; rateRay?: string; attributionSuffix?: string | null; swapData?: string } = {}) {
   return {
     rfqId: "rfq_test_1",
     claimToken: "claim_test_1",
@@ -42,7 +62,7 @@ function fakeQuote(overrides: { buyAmount?: string; takerPays?: string; rateRay?
     encodedOrder: "0x00",
     signature: "0x00",
     orders: [],
-    transactions: { swap: { to: TEXTILE_REACTOR, data: SWAP_DATA, value: "0" } },
+    transactions: { swap: { to: TEXTILE_REACTOR, data: overrides.swapData ?? SWAP_DATA, value: "0" } },
     attributionSuffix: overrides.attributionSuffix ?? null,
   };
 }
@@ -100,6 +120,8 @@ function fakeRuntime(overrides: {
   firmNoQuote?: boolean;
   firmRate?: { buyAmount: string; takerPays: string };
   firmAttributionSuffix?: string | null;
+  /** The swap calldata Textile returned (defaults to the plain SWAP_DATA). */
+  firmSwapData?: string;
   usdt?: bigint;
   cngn?: bigint;
   celo?: bigint;
@@ -122,7 +144,7 @@ function fakeRuntime(overrides: {
       state.firmQuotes += 1;
       return overrides.firmNoQuote
         ? { kind: "no_quote", reason: "no_makers_online" }
-        : { kind: "quoted", quote: fakeQuote({ ...firm, attributionSuffix: overrides.firmAttributionSuffix }) as never };
+        : { kind: "quoted", quote: fakeQuote({ ...firm, attributionSuffix: overrides.firmAttributionSuffix, swapData: overrides.firmSwapData }) as never };
     },
     cancelQuote: async (rfqId: string) => {
       state.cancels.push(rfqId);
@@ -331,6 +353,32 @@ describe("processBills", () => {
     const res = await processBills([fundedBill()], rt, 10);
     expect(res.paid).toBe(1);
     expect(state.requireAttribution).toBe(true);
+  });
+
+  it("broadcasts the returned combined Textile + Ikenga suffix byte-for-byte, through the raw path exactly once", async () => {
+    // What Textile returns when the firm-quote request asked for
+    // includeAttribution + builderCodes: the swap calldata carries one
+    // genuine schema-0 suffix with both codes.
+    const swapData = combinedSuffixSwapData();
+    const { rt, state } = fakeRuntime({ firmAttributionSuffix: COMBINED_SUFFIX.slice(2), firmSwapData: swapData });
+    const res = await processBills([fundedBill()], rt, 10);
+    expect(res.paid).toBe(1);
+    // The swap went through the raw path exactly once — byte-for-byte as
+    // Textile returned it, no second suffix appended at send time.
+    expect(state.raw).toHaveLength(1);
+    expect(state.raw[0].data).toBe(swapData);
+    // A genuine ERC-8021 suffix, not just a marker: both codes parse back,
+    // Ikenga's included.
+    const parsed = parseAttribution(state.raw[0].data);
+    expect(parsed?.schemaId).toBe(0);
+    expect(parsed?.codes).toEqual([TEXTILE_CODE, TAG]);
+    // Textile said it included a suffix, so the bill required the tag.
+    expect(state.requireAttribution).toBe(true);
+    // Approvals and the payout are tagged with Ikenga's code only — the
+    // combined Textile + Ikenga suffix exists on exactly one transaction:
+    // the raw swap, exactly as Textile returned it.
+    expect(state.tagged).toHaveLength(2);
+    for (const t of state.tagged) expect(parseAttribution(t.data)?.codes).toEqual([TAG]);
   });
 
   it("force-converts at the deadline below the minimum", async () => {

@@ -214,6 +214,9 @@ export {
 } from "./self.js";
 
 // Step 2, Workstream A — real x402 via the Celo facilitator + sendTagged().
+// toDataSuffix is the library's schema-0 suffix builder, re-exported for
+// callers and tests that need a genuine ERC-8021 fixture (e.g. the
+// combined Textile + Ikenga suffix the bill worker expects back).
 export {
   appendAttribution,
   ATTRIBUTION_TAG_PATTERN,
@@ -221,6 +224,7 @@ export {
   parseAttribution,
   resolveAttributionTag,
   stripAttribution,
+  toDataSuffix,
 } from "./attribution.js";
 export { sendTagged, type SendTaggedOptions, type SendTaggedTx, type TaggedTxClient } from "./send.js";
 export {
