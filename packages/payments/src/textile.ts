@@ -24,11 +24,13 @@
  * last tag and one of the two is lost. `executeSwap` records
  * `attributionTagged: boolean` (checked against the ERC-8021 marker) in its
  * result and, when `opts.requireAttribution` is set, refuses to broadcast a
- * swap whose calldata carries no tag. NOTE: the tag Textile appends is
- * Textile's, not Ikenga's `celo_` hackathon code — whether the hackathon
- * indexer credits a Textile-tagged swap to Ikenga is still open (R-5), and
- * `builderCodes` (up to 3, `[a-z0-9_]{1,32}`, never `textile_*`/`tp_*`)
- * can be passed through `requestFirmQuote` if Ikenga obtains a builder code.
+ * swap whose calldata carries no tag. NOTE: the suffix Textile appends
+ * carries Textile's code plus any `builderCodes` the caller passes (up
+ * to 3, `[a-z0-9_]{1,32}`, never `textile_*`/`tp_*`) — the bill worker
+ * passes Ikenga's assigned `celo_` hackathon code, so the swap suffix can
+ * carry both. Whether the hackathon indexer credits that combined suffix
+ * to Ikenga remains open (R-5) until a real transaction and the indexer
+ * confirm it.
  * Keyless/wallet sessions may get `attributionSuffix: null` from the API even
  * with `includeAttribution: true`; that is why the tag check is best-effort
  * by default and only hard-fails under `requireAttribution`.

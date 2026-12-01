@@ -114,7 +114,7 @@ The CFO's prices, limits, FX decisions, and transaction checks are code. Models 
 | Self Agent ID | Human-backed agent verification through the SDK and on-chain registry reads; verification outcomes are recorded |
 | ERC-8004 | Public agent registration: Ikenga is agent **10106** on Celo's identity registry |
 | OpenAI | Content generation and independent audit-model calls, billed through the configured server-side OpenAI account |
-| ERC-8021 attribution | Tags the app's own supported transaction sends; Textile swap calldata is preserved, and facilitator-submitted x402 settlements are a separate attribution case |
+| ERC-8021 attribution | Tags the app's own supported transaction sends; bill firm quotes request a combined Textile + Ikenga attribution suffix and broadcast Textile's returned swap calldata unchanged, while facilitator-submitted x402 settlements are a separate attribution case — requested tagging is not yet confirmed indexer credit |
 
 Self Agent ID and ERC-8004 are different checks. An ERC-8004 registration is not proof of a current Self verification. The standalone payment runner and web job flow both fail closed when Ikenga's Self Agent ID is unverified. The web checks run before job creation and escrow funding, then again before generation starts. If a later recheck fails, the existing escrow remains available through its current refund flow. The escrow's on-chain acceptance rules remain separate from those identity checks.
 
