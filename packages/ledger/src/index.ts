@@ -244,7 +244,7 @@ export interface LedgerBill {
   rfqId: string | null;
   /** Tagged USDT approval tx(s) before the swap. */
   approvalTxHashes: string[];
-  /** The swap itself. Carries Textile's tag, never Ikenga's — see textile.ts (risk R-5). */
+  /** The swap itself. Textile quote calldata may include Ikenga attribution; see textile.ts. */
   swapTxHash: string | null;
   /** True when the swap went ahead at the deadline below the minimum rate. */
   forced: boolean;

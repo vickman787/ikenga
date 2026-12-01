@@ -417,7 +417,7 @@ export default function BillPage() {
                         {bill.swapTxHash.slice(0, 18)}… ↗
                       </a>{" "}
                       <span style={{ color: "var(--muted)" }}>
-                        — {bill.forced ? "done at the deadline, below your minimum. " : ""}carries the exchange&apos;s tag, not ours.
+                        — {bill.forced ? "done at the deadline, below your minimum. " : ""}view attribution on the linked transaction.
                       </span>
                     </p>
                   )}

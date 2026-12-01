@@ -9,7 +9,7 @@ import { previewBill } from "@/lib/billQuote";
 import { createBill } from "@/lib/bills";
 import { POST } from "./route";
 const input = { payerName: "Test", purpose: "Supplies", amountNgn: 5000, supplierWallet: "0x00000000000000000000000000000000000000aa", deadline: new Date(Date.now() + 86400000).toISOString(), minRate: 1400, rateMode: "current", deadlinePolicy: "keep_waiting" };
-const request = (body = input) => new Request("https://example.test/api/bills", { method: "POST", body: JSON.stringify(body) });
+const request = (body: Record<string, unknown> = input) => new Request("https://example.test/api/bills", { method: "POST", body: JSON.stringify(body) });
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(createBill).mockResolvedValue({ id: "test" } as never); });
 it("checks a live rate before saving a current-rate bill and preserves the consented floor", async () => {
   vi.mocked(previewBill).mockResolvedValue({ rate: 1440, minimumRate: 1432.8 } as never);
