@@ -29,7 +29,7 @@ import {
 } from "@celo/attribution-tags";
 import type { Hex } from "viem";
 
-export { ERC_8021_MARKER };
+export { ERC_8021_MARKER, toDataSuffix };
 export type { DecodedSuffix };
 
 /** Verified tag format: `celo_` + 12 hex chars. */

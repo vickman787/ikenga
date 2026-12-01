@@ -66,8 +66,11 @@
  * bill's minimum rate (refuse + receipt below it, force-convert at the
  * deadline), the Textile swap, then the tagged cNGN payout to the
  * supplier. Tagging: the USDT approval is tagged, the swap is broadcast
- * exactly as Textile returns it (never re-tagged — it carries Textile's
- * tag), the payout is tagged. The site may not serve /api/bills yet
+ * exactly as Textile returns it (never re-tagged — the firm-quote request
+ * asks Textile to merge Ikenga's builder code into the one ERC-8021
+ * suffix it appends, and the answer is logged, never claimed as
+ * indexer credit), the payout is tagged. The site may not serve
+ * /api/bills yet
  * (the bills code ships before the site redeploys) — a 404 skips the
  * pass quietly instead of failing the run.
  */
@@ -91,9 +94,12 @@ import { privateKeyToAccount } from "viem/accounts";
 import { celo, celoSepolia } from "viem/chains";
 import {
   deliverableHashFor,
+  parseAttribution,
   readEscrowOnchain,
   sendTagged,
   TextileClient,
+  type FirmQuote,
+  type RfqRequestInput,
   type TakerSigner,
   type DeliverableContent,
 } from "@ikenga/payments";
@@ -308,6 +314,59 @@ export async function driveInProgressJobs(
     if (drove) jobsDriven += 1;
   }
   return { jobsDriven, stagesDriven, delivered };
+}
+
+/**
+ * The firm-quote request input for a naira bill (pure — easy to test).
+ * Same USDT -> cNGN exact-output corridor the preview used, plus the
+ * attribution asks: `includeAttribution` has Textile append its ERC-8021
+ * suffix to `transactions.swap.data`, and `builderCodes` carries Ikenga's
+ * assigned code (IKENGA_ATTRIBUTION_TAG) so Textile can merge it into
+ * that same suffix. The swap is still broadcast exactly as returned —
+ * the suffix comes from Textile, never from a second one at send time.
+ * An invalid or reserved code fails request-body validation before
+ * anything is sent.
+ */
+export function billFirmQuoteInput(
+  config: Pick<BossConfig, "chainId" | "tokenAddress" | "attributionTag">,
+  taker: Address,
+  buyAmount: string,
+): RfqRequestInput {
+  return {
+    chainId: config.chainId,
+    sellToken: config.tokenAddress,
+    buyToken: CNGN_ADDRESS,
+    buyAmount,
+    taker,
+    includeAttribution: true,
+    builderCodes: [config.attributionTag],
+  };
+}
+
+/**
+ * What Textile's attribution answer means for one firm quote — a plain
+ * log line, never a gate (the swap is broadcast as returned either way;
+ * bills.ts enforces the tag only when Textile said it included one).
+ * Reports: the combined Textile + Ikenga suffix on the swap calldata; a
+ * suffix without Ikenga's code; no suffix at all (keyless/wallet and
+ * aggregator sessions get none); or a returned suffix the calldata does
+ * not actually carry. None of these is verified indexer credit — that
+ * only a real mined transaction and the hackathon indexer view can
+ * establish, so no message here claims it.
+ */
+export function describeFirmQuoteAttribution(quote: FirmQuote, builderCode: string): string {
+  const swapData = quote.transactions?.swap?.data as Hex | undefined;
+  const parsed = swapData ? parseAttribution(swapData) : null;
+  if (parsed?.codes.includes(builderCode)) {
+    return `firm quote ${quote.rfqId}: the swap calldata carries the combined Textile + Ikenga attribution suffix — requested, not yet indexer-verified.`;
+  }
+  if (quote.attributionSuffix == null) {
+    return `firm quote ${quote.rfqId}: Textile returned no attribution suffix — the swap will be broadcast exactly as returned (keyless/wallet and aggregator sessions get no suffix).`;
+  }
+  if (!parsed) {
+    return `firm quote ${quote.rfqId}: an attributionSuffix was returned but the swap calldata carries no readable ERC-8021 suffix — reporting the limit, not claiming a tag.`;
+  }
+  return `firm quote ${quote.rfqId}: the swap calldata's attribution suffix does not include Ikenga's builder code ${builderCode} — reporting the limit, not claiming a tag.`;
 }
 
 interface ChainInfo {
@@ -620,17 +679,18 @@ export async function runBossWorker(env: NodeJS.ProcessEnv = process.env): Promi
               buyToken: CNGN_ADDRESS,
               buyAmount,
             }),
-          firmQuote: (buyAmount) =>
-            textile.requestFirmQuote(
-              {
-                chainId: config.chainId,
-                sellToken: config.tokenAddress,
-                buyToken: CNGN_ADDRESS,
-                buyAmount,
-                taker: account.address,
-              },
+          firmQuote: async (buyAmount) => {
+            const result = await textile.requestFirmQuote(
+              billFirmQuoteInput(config, account.address, buyAmount),
               { signer },
-            ),
+            );
+            // Report what Textile's attribution answer actually was —
+            // the log never claims indexer credit.
+            if (result.kind === "quoted") {
+              log(describeFirmQuoteAttribution(result.quote, config.attributionTag));
+            }
+            return result;
+          },
           cancelQuote: (rfqId, claimToken) => textile.cancelQuote(rfqId, claimToken).then(() => undefined),
           usdtBalanceOf: (owner) =>
             publicClient.readContract({

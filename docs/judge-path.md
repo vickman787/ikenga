@@ -18,9 +18,11 @@ and full flow.
 The original payer-funding transaction hash was not captured in the
 available project evidence. The payer and supplier wallet addresses are
 different, but their real-world relationship is not independently known.
-Textile's swap attribution is also unresolved; the payout uses Ikenga's
-tagged-send path, but no indexer result is documented here. Do not claim
-those two points as independently proven until the evidence is obtained.
+Textile's swap attribution is also unresolved: the firm-quote request now
+asks for a combined Textile + Ikenga attribution suffix (see the
+attribution caveat below), but the recorded swap predates that request
+and no indexer result is documented here. Do not claim those two points
+as independently proven until the evidence is obtained.
 
 ## Try it in 60 seconds
 
@@ -96,12 +98,35 @@ fail-closed at the unregistered Self gate).
    the Ajo bill above. This does not prove repeatability or replace a
    Sepolia escrow end-to-end run.
 
-## Attribution caveat (found in Step 2)
+## Attribution caveat (found in Step 2; firm-quote request updated 2026-12-01)
 
-Textile's `includeAttribution` tags the swap with Textile's own code, not
-Ikenga's `celo_` hackathon code — whether the indexer credits a
-Textile-tagged swap is still open, including for the production swap above.
+The bill worker's Textile firm-quote request now asks for the combined
+suffix: `includeAttribution: true` plus `builderCodes:
+[IKENGA_ATTRIBUTION_TAG]` (apps/agent/src/boss-worker.ts). Textile is
+asked to merge Ikenga's assigned builder code into the one ERC-8021
+suffix it appends to `transactions.swap.data`, and the worker still
+broadcasts that calldata byte-for-byte through the raw sender — never a
+second suffix at send time. When a quote lands, the worker logs what the
+answer actually was (combined suffix / suffix without Ikenga's code /
+no suffix), and unit tests cover the request body, code validation,
+byte-for-byte calldata preservation, and suffix decoding.
+
+That is API-level tagging, not verified indexer credit:
+
+- The production swap above was mined before this request existed, so
+  its calldata carries only Textile's own tag.
+- Keyless/wallet sessions and aggregator keys can return no attribution
+  suffix at all; a Textile partner API key is required for suffix
+  inclusion to be dependable. Whether the production worker has one is an
+  operator check — never print or commit its value.
+- API acceptance of the Celo code in `builderCodes` does not prove the
+  hackathon indexer credits a combined Textile + Ikenga suffix to Ikenga.
+  No claim of verified attribution is made until a real, user-approved
+  bill transaction is mined, its calldata is inspected, and the relevant
+  indexer/hackathon view confirms the credit.
+
 The agent's own txs
 (registration, approval, cNGN payout, escrow/vault) are tagged with
 Ikenga's code via `sendTagged()`; x402 settlements carry no tag today
-(the facilitator submits them). Do not count x402 settlements for traction.
+(the facilitator submits them). Do not count x402 settlements for
+traction.

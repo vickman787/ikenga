@@ -8,8 +8,10 @@
  * anywhere in this file — a funded wallet does not exist in this VM.
  */
 import { describe, expect, it, vi } from "vitest";
-import { decodeFunctionData, erc20Abi, verifyTypedData } from "viem";
+import { decodeFunctionData, encodeFunctionData, erc20Abi, parseAbi, verifyTypedData } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+import { toDataSuffix } from "@celo/attribution-tags";
+import { parseAttribution } from "./attribution.js";
 import {
   buildPreviewBody,
   buildRfqRequestBody,
@@ -39,6 +41,27 @@ const ORDER_DEADLINE = "2030-01-01T00:01:03.000Z";
 /** Swap calldata carrying a real ERC-8021 schema-0 suffix. */
 const TAGGED_SWAP_DATA = `0x12345678abcd0200${ERC8021_MARKER.slice(2)}`;
 const UNTAGGED_SWAP_DATA = "0x12345678abcd";
+
+/**
+ * A realistic Textile-attributed swap: an executeBatch-style call whose
+ * calldata ends with a genuine ERC-8021 schema-0 suffix carrying
+ * Textile's own code plus, because the firm-quote request asked for it
+ * (`includeAttribution` + `builderCodes`), Ikenga's assigned builder
+ * code. Built with the real tag library — not hand-sliced marker bytes.
+ */
+const REACTOR_ABI = parseAbi(["function executeBatch((bytes order, bytes signature)[] orders) returns (bytes)"]);
+const TEXTILE_CODE = "textile_api";
+const IKENGA_CODE = "celo_5144280c393f";
+const COMBINED_SUFFIX = toDataSuffix([TEXTILE_CODE, IKENGA_CODE]);
+
+function combinedSuffixSwapData(): `0x${string}` {
+  const body = encodeFunctionData({
+    abi: REACTOR_ABI,
+    functionName: "executeBatch",
+    args: [[{ order: "0x1111", signature: "0x2222" }]],
+  });
+  return `${body}${COMBINED_SUFFIX.slice(2)}` as `0x${string}`;
+}
 
 function quotedFixture(overrides: Partial<FirmQuote> = {}): FirmQuote {
   return {
@@ -177,6 +200,16 @@ describe("buildRfqRequestBody (pure)", () => {
     expect(() => buildRfqRequestBody({ ...base, builderCodes: ["textile_mine"] })).toThrow(/reserved/);
     expect(() => buildRfqRequestBody({ ...base, builderCodes: ["tp_mine"] })).toThrow(/reserved/);
     expect(buildRfqRequestBody({ ...base, builderCodes: ["ikenga"] }).builderCodes).toEqual(["ikenga"]);
+  });
+
+  it("accepts the assigned Celo builder code and rejects uppercase, over-length, or more than 3 codes", () => {
+    // The assigned hackathon code (`celo_` + 12 lowercase hex) fits the validator.
+    const body = buildRfqRequestBody({ ...base, builderCodes: [IKENGA_CODE] });
+    expect(body.builderCodes).toEqual([IKENGA_CODE]);
+    // Uppercase hex is a valid ERC-8021 tag for appendAttribution but NOT a Textile builder code.
+    expect(() => buildRfqRequestBody({ ...base, builderCodes: [IKENGA_CODE.toUpperCase()] })).toThrow(/builderCode/);
+    expect(() => buildRfqRequestBody({ ...base, builderCodes: ["x".repeat(33)] })).toThrow(/builderCode/);
+    expect(() => buildRfqRequestBody({ ...base, builderCodes: ["a", "b", "c", "d"] })).toThrow(/at most 3/);
   });
 
   it("preview body never carries a taker", () => {
@@ -369,6 +402,29 @@ describe("TextileClient with mocked API", () => {
     expect(calls[0].init.headers).toMatchObject({ Authorization: "Bearer tx_test_key" });
     expect(calls[0].body).toMatchObject({ includeAttribution: true, taker: TAKER.address });
     expect(calls[0].body).not.toHaveProperty("takerProof");
+  });
+
+  it("carries includeAttribution and the exact builder code on the wire — including the keyless retry", async () => {
+    const { fetchFn, calls } = fakeFetch({
+      "POST /v2/rfq/request": (callNo: number) =>
+        callNo === 0
+          ? {
+              status: 401,
+              body: { error: { code: "unauthorized", message: "proof required", details: { reason: "proof_of_control_required" } } },
+            }
+          : { status: 200, body: quotedResponseBody(quotedFixture()) },
+    });
+    const client = new TextileClient({ fetchFn, now: () => NOW });
+    const res = await client.requestFirmQuote(
+      { ...input, includeAttribution: true, builderCodes: [IKENGA_CODE] },
+      { signer: { address: TAKER.address, signTypedData: (args) => TAKER.signTypedData(args) } },
+    );
+    expect(res.kind).toBe("quoted");
+    // The unsigned first send and the takerProof retry both carry the attribution asks.
+    expect(calls).toHaveLength(2);
+    for (const call of calls) {
+      expect(call.body).toMatchObject({ includeAttribution: true, builderCodes: [IKENGA_CODE] });
+    }
   });
 
   it("keyless: sends unsigned first, re-signs ONCE on 401 proof_of_control_required, then succeeds", async () => {
@@ -614,6 +670,35 @@ describe("executeSwap (mocked sendFn — no chain, no broadcast)", () => {
     expect(res.submitted).toBe(false);
     expect(res.submitError).toMatch(/different hash/);
     expect(sent).toHaveLength(1); // swap still broadcast
+  });
+
+  it("broadcasts a combined Textile + Ikenga suffix byte-for-byte — the tag parses back both codes", async () => {
+    // What Textile returns when the firm-quote request asked for
+    // includeAttribution + builderCodes: the swap call with one genuine
+    // schema-0 suffix carrying both codes, and the same suffix in
+    // attributionSuffix.
+    const swapData = combinedSuffixSwapData();
+    const quote = quotedFixture({
+      transactions: {
+        approval: { to: USDT, data: "0x095ea7b3", value: "0", chainId: 42220 },
+        swap: { to: TEXTILE_CELO_REACTOR, data: swapData, value: "0", chainId: 42220 },
+      },
+      attributionSuffix: COMBINED_SUFFIX.slice(2),
+    });
+    const { client, sent, sendFn, waitForReceipt } = setup(quote);
+    const res = await client.executeSwap(quote, sendFn, {
+      waitForReceipt,
+      getAllowance: async () => 9999000n, // allowance already covers takerPays — the swap is the only send
+      requireAttribution: quote.attributionSuffix != null,
+    });
+    // The swap is broadcast byte-for-byte — never re-tagged, never rebuilt.
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toEqual({ to: TEXTILE_CELO_REACTOR, data: swapData, value: "0" });
+    expect(res.attributionTagged).toBe(true);
+    // A genuine ERC-8021 suffix, not just a marker: both codes parse back.
+    const parsed = parseAttribution(swapData);
+    expect(parsed?.schemaId).toBe(0);
+    expect(parsed?.codes).toEqual([TEXTILE_CODE, IKENGA_CODE]);
   });
 });
 

@@ -1,14 +1,30 @@
 /**
  * Boss worker config — pure parts only (no chain, no site, no keys
- * leave this file): .env parsing, config resolution, and picking the
- * deliverable content out of a stored report. The live passes are
- * proven by the Sepolia end-to-end run, not by unit tests.
+ * leave this file): .env parsing, config resolution, picking the
+ * deliverable content out of a stored report, and the bill firm-quote
+ * attribution asks (the request body carrying includeAttribution plus
+ * the configured builder code, and the plain-words reporter for
+ * Textile's answer — the HTTP exchange is a mocked fetch). The live
+ * passes are proven by the Sepolia end-to-end run, not by unit tests.
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { encodeFunctionData, parseAbi, type Hex } from "viem";
 import {
+  buildRfqRequestBody,
+  ERC8021_MARKER,
+  parseAttribution,
+  TEXTILE_CELO_REACTOR,
+  TextileClient,
+  toDataSuffix,
+  type FirmQuote,
+} from "@ikenga/payments";
+import { CNGN_ADDRESS } from "./bills.js";
+import {
+  billFirmQuoteInput,
+  describeFirmQuoteAttribution,
   MAINNET_TOKEN_ADDRESS,
   MAINNET_VAULT_ADDRESS,
   MAX_STEP_CALLS_PER_JOB_PER_RUN,
@@ -20,6 +36,9 @@ import {
 } from "./boss-worker.js";
 
 const BOSS_KEY = `0x${"1".repeat(64)}`;
+/** A plain public address (bills.test.ts uses the same one) — not a key. */
+const TAKER_ADDRESS = "0x61aD7AEAC0B94C91B4681d1D8624d82d5DaF4Fc0";
+const IKENGA_TAG = "celo_5144280c393f";
 
 describe("parseEnvFile", () => {
   it("parses KEY=VALUE, skips comments and blanks, strips export and quotes", () => {
@@ -223,5 +242,190 @@ describe("driveInProgressJobs — the page-closed case", () => {
     expect(calls).toBe(5);
     expect(result.stagesDriven).toBe(5);
     expect(result.jobsDriven).toBe(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Bill firm quote — the Textile attribution asks (mocked HTTP only).
+// ---------------------------------------------------------------------------
+
+const REACTOR_ABI = parseAbi(["function executeBatch((bytes order, bytes signature)[] orders) returns (bytes)"]);
+
+/** A realistic Textile-attributed swap: an executeBatch-style call whose
+ * calldata ends with a genuine ERC-8021 schema-0 suffix carrying
+ * Textile's own code plus Ikenga's assigned builder code — what the
+ * attribution asks request from Textile. Built with the real tag library,
+ * not hand-sliced marker bytes. */
+function combinedSuffixSwapData(): Hex {
+  const body = encodeFunctionData({
+    abi: REACTOR_ABI,
+    functionName: "executeBatch",
+    args: [[{ order: "0x1111", signature: "0x2222" }]],
+  });
+  return `${body}${toDataSuffix(["textile_api", IKENGA_TAG]).slice(2)}` as Hex;
+}
+
+function firmQuoteFixture(overrides: Partial<FirmQuote> = {}): FirmQuote {
+  return {
+    rfqId: "rfq_test_1",
+    claimToken: "rfqc_test_1",
+    status: "quoted",
+    sellAmount: "3462600",
+    buyAmount: "5000000000",
+    feeAmount: "10000",
+    takerPays: "3462600",
+    rateRay: "1444000000000000000000000000000",
+    expiresAt: "2030-01-01T00:01:00.000Z",
+    orderDeadline: "2030-01-01T00:01:03.000Z",
+    latestOrderDeadline: "2030-01-01T00:01:03.000Z",
+    reactor: TEXTILE_CELO_REACTOR,
+    taker: TAKER_ADDRESS,
+    encodedOrder: "0x1111",
+    signature: "0x2222",
+    orders: [],
+    transactions: { swap: { to: TEXTILE_CELO_REACTOR, data: "0x1234", value: "0" } },
+    attributionSuffix: null,
+    ...overrides,
+  };
+}
+
+/** Minimal mocked Textile API: records every fetch call, answers one quoted RFQ. */
+function recordingQuotedFetch() {
+  const calls: { url: string; init: RequestInit; body: unknown }[] = [];
+  const fetchFn = (async (url: string, init?: RequestInit) => {
+    calls.push({ url, init: init ?? {}, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    return {
+      status: 200,
+      headers: new Headers({ "X-Request-Id": "req_test_1" }),
+      json: async () => ({
+        data: {
+          rfqId: "rfq_test_1",
+          claimToken: "rfqc_test_1",
+          status: "quoted",
+          quote: {
+            sellAmount: "3462600",
+            buyAmount: "5000000000",
+            feeAmount: "10000",
+            takerPays: "3462600",
+            rateRay: "1444000000000000000000000000000",
+            expiresAt: "2030-01-01T00:01:00.000Z",
+            orderDeadline: "2030-01-01T00:01:03.000Z",
+            latestOrderDeadline: "2030-01-01T00:01:03.000Z",
+            reactor: TEXTILE_CELO_REACTOR,
+            taker: TAKER_ADDRESS,
+            encodedOrder: "0x1111",
+            signature: "0x2222",
+            orders: [],
+          },
+          transactions: { swap: { to: TEXTILE_CELO_REACTOR, data: "0x1234", value: "0", chainId: 42220 } },
+          attributionSuffix: null,
+        },
+      }),
+    };
+  }) as unknown as typeof fetch;
+  return { fetchFn, calls };
+}
+
+describe("billFirmQuoteInput — the firm-quote attribution ask", () => {
+  const config = {
+    chainId: 42220,
+    tokenAddress: MAINNET_TOKEN_ADDRESS,
+    attributionTag: IKENGA_TAG,
+  };
+
+  it("requests the combined Textile + Ikenga attribution on the exact-output corridor quote", () => {
+    const input = billFirmQuoteInput(config, TAKER_ADDRESS, "5000000000");
+    expect(input).toMatchObject({
+      chainId: 42220,
+      sellToken: MAINNET_TOKEN_ADDRESS,
+      buyToken: CNGN_ADDRESS,
+      buyAmount: "5000000000",
+      taker: TAKER_ADDRESS,
+      includeAttribution: true,
+      builderCodes: [IKENGA_TAG],
+    });
+    expect(input.sellAmount).toBeUndefined();
+  });
+
+  it("reaches the POST /v2/rfq/request body with includeAttribution: true and the exact configured code", async () => {
+    const { fetchFn, calls } = recordingQuotedFetch();
+    const client = new TextileClient({ fetchFn });
+    const res = await client.requestFirmQuote(billFirmQuoteInput(config, TAKER_ADDRESS, "5000000000"));
+    expect(res.kind).toBe("quoted");
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toContain("/v2/rfq/request");
+    expect(calls[0].init.method).toBe("POST");
+    expect(calls[0].body).toMatchObject({
+      chainId: 42220,
+      sellToken: MAINNET_TOKEN_ADDRESS,
+      buyToken: CNGN_ADDRESS,
+      buyAmount: "5000000000",
+      taker: TAKER_ADDRESS,
+      includeAttribution: true,
+      builderCodes: [IKENGA_TAG],
+    });
+  });
+
+  it("fails request-body validation before any request when the configured code is invalid or reserved", async () => {
+    const { fetchFn, calls } = recordingQuotedFetch();
+    const client = new TextileClient({ fetchFn });
+    const badTags = ["textile_mine", "tp_mine", "CELO_5144280C393F", "not a code", "x".repeat(33)];
+    for (const bad of badTags) {
+      const input = billFirmQuoteInput({ ...config, attributionTag: bad }, TAKER_ADDRESS, "5000000000");
+      expect(() => buildRfqRequestBody(input)).toThrow(/builderCode|reserved/);
+      // The client fails while building the request — nothing is sent.
+      await expect(client.requestFirmQuote(input)).rejects.toThrow(/builderCode|reserved/);
+    }
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("describeFirmQuoteAttribution — reporting the answer, never claiming credit", () => {
+  it("reports the combined Textile + Ikenga suffix as requested, not indexer-verified", () => {
+    const swapData = combinedSuffixSwapData();
+    const parsed = parseAttribution(swapData);
+    expect(parsed?.schemaId).toBe(0);
+    expect(parsed?.codes).toContain(IKENGA_TAG);
+    const message = describeFirmQuoteAttribution(
+      firmQuoteFixture({
+        transactions: { swap: { to: TEXTILE_CELO_REACTOR, data: swapData, value: "0" } },
+        attributionSuffix: toDataSuffix(["textile_api", IKENGA_TAG]).slice(2),
+      }),
+      IKENGA_TAG,
+    );
+    expect(message).toMatch(/combined Textile \+ Ikenga/);
+    expect(message).toMatch(/not yet indexer-verified/);
+  });
+
+  it("reports an absent suffix (keyless/wallet and aggregator sessions) as a limit", () => {
+    const message = describeFirmQuoteAttribution(firmQuoteFixture(), IKENGA_TAG);
+    expect(message).toMatch(/no attribution suffix/);
+    expect(message).toMatch(/exactly as returned/);
+  });
+
+  it("reports a returned suffix that does not include Ikenga's builder code", () => {
+    const textileOnly = toDataSuffix(["textile_api"]);
+    const swapData = `${encodeFunctionData({
+      abi: REACTOR_ABI,
+      functionName: "executeBatch",
+      args: [[{ order: "0x1111", signature: "0x2222" }]],
+    })}${textileOnly.slice(2)}` as Hex;
+    const message = describeFirmQuoteAttribution(
+      firmQuoteFixture({
+        transactions: { swap: { to: TEXTILE_CELO_REACTOR, data: swapData, value: "0" } },
+        attributionSuffix: textileOnly.slice(2),
+      }),
+      IKENGA_TAG,
+    );
+    expect(message).toMatch(/does not include Ikenga's builder code/);
+    expect(message).toContain(IKENGA_TAG);
+  });
+
+  it("reports a returned suffix the swap calldata does not actually carry", () => {
+    const message = describeFirmQuoteAttribution(
+      firmQuoteFixture({ attributionSuffix: `abcd0200${ERC8021_MARKER.slice(2)}` }),
+      IKENGA_TAG,
+    );
+    expect(message).toMatch(/no readable ERC-8021 suffix/);
   });
 });
