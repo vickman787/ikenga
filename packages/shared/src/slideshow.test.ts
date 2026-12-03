@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildStandaloneSlideshowHtml } from "./slideshow.js";
+import { buildStandaloneSlideshowHtml, fitSlides } from "./slideshow.js";
 
 const FAKE_IMG = "data:image/jpeg;base64,/9j/FAKEBASE64==";
 
@@ -38,6 +38,26 @@ describe("buildStandaloneSlideshowHtml", () => {
     expect(html).not.toContain("<script>alert(1)</script>");
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(html).toContain("A &amp; B");
+  });
+
+  it("trims slide text the video frame cannot draw, instead of failing the export", () => {
+    const filler = "Fresh hot home cooking delivered fast to your door across Lagos every single day. ";
+    const longTitle = filler.repeat(4).slice(0, 260);
+    const longText = filler.repeat(6).slice(0, 480);
+    const base = SLIDES.map(({ image: _image, ...rest }) => rest);
+    const slides = [...base, { title: longTitle, text: longText }];
+    const fitted = fitSlides(slides);
+    // Slides that already fit are untouched, word for word.
+    expect(fitted[0]).toEqual(base[0]);
+    expect(fitted[1]).toEqual(base[1]);
+    expect(fitted[2]).toEqual(base[2]);
+    // The over-long slide is trimmed at a word boundary: the useful start
+    // survives, the overflowing tail does not, and it stays a real sentence.
+    expect(fitted[3].title.length).toBeLessThan(longTitle.length);
+    expect(fitted[3].title.startsWith("Fresh hot home cooking")).toBe(true);
+    expect(fitted[3].text.length).toBeLessThan(longText.length);
+    expect(fitted[3].text.startsWith("Fresh hot home cooking")).toBe(true);
+    expect(fitted[3].text.endsWith(" ")).toBe(false);
   });
 
   it("skips a picture that is not a data URI", () => {

@@ -29,6 +29,68 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
+/** The video frame's real text budgets (apps/web mediaExport.ts draws slide
+ * text at 610px on the 720-wide frame with an 18px legibility floor): a
+ * title gets 3 lines shrinking from 66px, body text 5 lines from 36px. */
+const FRAME_TEXT_WIDTH = 590;
+
+const frameLineWidth = (word: string): number =>
+  [...word].reduce((n, c) => n + (/[WM@#]/.test(c) ? .95 : /[A-Z]/.test(c) ? .72 : /[il.,'’!|]/.test(c) ? .28 : /[^\x00-\x7f]/.test(c) ? 1 : .56), 0) / .58;
+
+function frameLines(text: string, limit: number): string[] {
+  const result: string[] = [];
+  let line = "";
+  for (const word of text.trim().split(/\s+/)) {
+    if (!word) continue;
+    const widened = frameLineWidth(word);
+    if (widened > limit) {
+      if (line) {
+        result.push(line);
+        line = "";
+      }
+      let chunk = "";
+      for (const char of word) {
+        if (frameLineWidth(chunk + char) > limit) {
+          result.push(chunk);
+          chunk = char;
+        } else chunk += char;
+      }
+      if (chunk) result.push(chunk);
+      continue;
+    }
+    if (frameLineWidth((line + " " + word).trim()) > limit) {
+      result.push(line);
+      line = word;
+    } else line = (line + " " + word).trim();
+  }
+  if (line) result.push(line);
+  return result;
+}
+
+function frameFits(text: string, startSize: number, maxLines: number): boolean {
+  for (let size = startSize; size >= 18; size -= 2)
+    if (frameLines(text, Math.max(8, Math.floor(FRAME_TEXT_WIDTH / (size * .58)))).length <= maxLines) return true;
+  return false;
+}
+
+/**
+ * Trim the model-written slide text to what the video frame can actually
+ * draw, so a promo never ships words its own MP4 export would refuse
+ * ("more text than fits on a video frame") — the same deterministic guard
+ * fitFlyerDesign gives the flyer. Trims at a word boundary; slides that
+ * already fit are returned untouched.
+ */
+export function fitSlides(slides: SlideshowSlide[]): SlideshowSlide[] {
+  const trim = (text: string, startSize: number, maxLines: number): string => {
+    if (!text || frameFits(text, startSize, maxLines)) return text;
+    const words = text.trim().split(/\s+/);
+    let n = words.length - 1;
+    while (n > 0 && !frameFits(words.slice(0, n).join(" "), startSize, maxLines)) n -= 1;
+    return n > 0 ? words.slice(0, n).join(" ") : "";
+  };
+  return slides.map((s) => ({ ...s, title: trim(s.title, 66, 3), text: trim(s.text, 36, 5) }));
+}
+
 /** Build the standalone slideshow file from the job's slides. */
 export function buildStandaloneSlideshowHtml(slides: SlideshowSlide[]): string {
   const total = Math.max(slides.length, 1);
