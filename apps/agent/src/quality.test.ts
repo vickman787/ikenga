@@ -40,7 +40,7 @@ describe('Version 2 delivery gates',()=>{
   expect(result.status).toBe('refused');expect(calls).toBe(2);expect(result.totalCostUsd).toBe(.002);
  });
  it('uses the actual output allowance for the budget check before an audit',async()=>{
-  let calls=0;const result=await runCreativeStage({...creative(),totalCostUsd:.49},{chat:async()=>{calls++;return reply(pass);}});
+  let calls=0;const result=await runCreativeStage({...creative(),totalCostUsd:.99},{chat:async()=>{calls++;return reply(pass);}});
   expect(result.status).toBe('refused');expect(calls).toBe(0);
  });
  it('preserves the original pipeline for unversioned saved work',async()=>{

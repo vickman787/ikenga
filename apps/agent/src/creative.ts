@@ -19,11 +19,13 @@ import { QUALITY_SCHEMA, QUALITY_INSTRUCTIONS, qualityPassed, qualitySummary, un
  *              on the escrow before the customer can accept).
  *
  * Money rules (the CFO's rules, not the models'):
- *   - A whole creative job may cost at most $0.50 of model time. A
+ *   - A whole creative job may cost at most $1.00 of model time
+ *     (AI_JOB_BUDGET_USD — raised from $0.50 on 2026-12-03: retries
+ *     carry the spend forward, and a runaway job stops at the cap). A
  *     normal job is a few cents. If the next call would push past the
  *     cap, the job stops and says so instead of overspending.
  *   - The weekly tool budget is 30 USDT and one move may be at most
- *     5 USDT (the vault rules) — a $0.50 cap sits far inside both.
+ *     5 USDT (the vault rules) — the cap sits inside both.
  *   - No model ever touches money: models only write words and pages.
  *     The price, the bond and the accept/reject decision stay with
  *     the CFO.
@@ -85,8 +87,9 @@ import {
   type ImageResult,
 } from "./images.js";
 import { deliverWork } from "./messenger.js";
+import { AI_JOB_BUDGET_USD } from "@ikenga/ledger";
 
-export const CREATIVE_MODEL_BUDGET_USD = 0.5;
+export const CREATIVE_MODEL_BUDGET_USD = AI_JOB_BUDGET_USD;
 export const CREATIVE_MAX_REVISIONS = 1;
 
 /** Stage numbers. 0 means finished — the work is delivered or refused. */
@@ -653,11 +656,11 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
     }
     const factsPrompt = `You are ${builder}, reading a customer's brief for a ${noun} for a small business in Nigeria.\n\nThe brief:\n${brief}\n${p.revisionNote ? "Customer corrections (override earlier facts): " + p.revisionNote : ""}\n\nReply with JSON ONLY, in this shape: {"businessName": "...", "whatItDoes": "...", "services": ["..."], "prices": [{"item": "...", "price": "...", "listed": true}], "contact": "...", "colours": "...", "notes": "..."}.\n\nRules: only use facts from the brief. Copy the contact and the colours exactly as written in the brief, word for word — do not reword, shorten, or paraphrase them. If the brief gives a call-to-action sentence, put that exact sentence in contact, with the phone number after it. If the brief gives colour names or hex codes, put them in colours exactly as written, hex codes included. If the brief does not name the business, leave businessName empty. If a price is not in the brief, do not list it as a price — either leave it out of prices or list it with listed: false and price: "price not listed". Never invent a business name, a price, a phone number, an address or a service. If the brief has no usable facts at all, reply with {"businessName": "", "whatItDoes": "", "services": [], "prices": [], "contact": "", "colours": "", "notes": "no usable facts in the brief"}.`;
     if (!withinBudget(OPENAI_MODEL_WORK, factsPrompt, 1200)) {
-      return refuse(`The ${noun} would cost more than the $0.50 set aside for it, so it stopped before spending anything.`);
+      return refuse(`The ${noun} would cost more than the $${CREATIVE_MODEL_BUDGET_USD.toFixed(2)} set aside for it, so it stopped before spending anything.`);
     }
     const read = await chat({ model: OPENAI_MODEL_WORK, messages: [{ role: "user", content: factsPrompt }], ...(upgraded?{responseSchema:{name:"creative_facts",schema:FACTS_SCHEMA}}:{}), maxTokens: 1200, reasoningEffort: "low" });
     charge(read, builder, `Read the brief.`);
-    if (overBudget()) return refuse(`The ${noun} already cost more than the $0.50 set aside for it, so it stopped instead of spending more.`);
+    if (overBudget()) return refuse(`The ${noun} already cost more than the $${CREATIVE_MODEL_BUDGET_USD.toFixed(2)} set aside for it, so it stopped instead of spending more.`);
     let facts = parseFacts(read.text);
     if (!facts) {
       if(upgraded)return refuse("The confirmed business facts could not be read clearly. Please check the brief.");
@@ -670,7 +673,7 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
         reasoningEffort: "low",
       });
       charge(retry, builder, `Read the brief again — the first answer was not in a readable shape.`);
-      if (overBudget()) return refuse(`The ${noun} already cost more than the $0.50 set aside for it, so it stopped instead of spending more.`);
+      if (overBudget()) return refuse(`The ${noun} already cost more than the $${CREATIVE_MODEL_BUDGET_USD.toFixed(2)} set aside for it, so it stopped instead of spending more.`);
       facts = parseFacts(retry.text);
     }
     if (!facts) {
@@ -726,7 +729,7 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
         (process.env.OPENAI_API_KEY ? async (input: { prompt: string }) => generateImageOpenAI(input) : undefined);
       if (imageFn) {
         if (p.totalCostUsd + OPENAI_IMAGE_PRICE_USD + worstCaseCostUsd(OPENAI_MODEL_WORK, promptTokenUpperBound(prompt), maxTokens) > CREATIVE_MODEL_BUDGET_USD) {
-          p.steps.push({ agent: builder, what: "No picture this time — it would not fit in the $0.50 set aside for this job.", detail: "The work is delivered without a picture; nothing else changed." });
+          p.steps.push({ agent: builder, what: `No picture this time — it would not fit in the $${CREATIVE_MODEL_BUDGET_USD.toFixed(2)} set aside for this job.`, detail: "The work is delivered without a picture; nothing else changed." });
         } else {
           try {
             const made = await imageFn({ prompt: buildImagePrompt(facts, jobType) });
@@ -758,7 +761,7 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
     // --- The picture: one per job, made once at the design stage.
     // A revision reuses the picture already made (p.image is set).
     // When the picture cannot be made — the service did not answer,
-    // or it would not fit in the $0.50 — the job still delivers
+    // or it would not fit in the job's AI budget — the job still delivers
     // without one and says so plainly. When there is no way to call
     // the service at all (no key, no injected stand-in), it is
     // skipped quietly: the live run gate already stops a job without
@@ -769,7 +772,7 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
         (process.env.OPENAI_API_KEY ? async (input: { prompt: string }) => generateImageOpenAI(input) : undefined);
       if (imageFn) {
         if (p.totalCostUsd + OPENAI_IMAGE_PRICE_USD + worstCaseCostUsd(OPENAI_MODEL_WORK, promptTokenUpperBound(prompt), maxTokens) > CREATIVE_MODEL_BUDGET_USD) {
-          p.steps.push({ agent: builder, what: "No picture this time — it would not fit in the $0.50 set aside for this job.", detail: "The work is delivered without a picture; nothing else changed." });
+          p.steps.push({ agent: builder, what: `No picture this time — it would not fit in the $${CREATIVE_MODEL_BUDGET_USD.toFixed(2)} set aside for this job.`, detail: "The work is delivered without a picture; nothing else changed." });
         } else {
           try {
             const made = await imageFn({ prompt: buildImagePrompt(facts, jobType) });
@@ -787,12 +790,12 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
       }
     }
     if (!withinBudget(OPENAI_MODEL_WORK, prompt, maxTokens)) {
-      return refuse(`The ${noun} would cost more than the $0.50 set aside for it, so it stopped before spending anything.`);
+      return refuse(`The ${noun} would cost more than the $${CREATIVE_MODEL_BUDGET_USD.toFixed(2)} set aside for it, so it stopped before spending anything.`);
     }
     const flyer = upgraded && jobType === "flyers";
     const built = await chat({ model: OPENAI_MODEL_WORK, messages: [{ role: "user", content: prompt }], ...(flyer ? {responseSchema:{name:"flyer_design",schema:FLYER_DESIGN_SCHEMA}} : {}), maxTokens });
     charge(built, builder, jobType === "promo-video" ? "Put the slideshow together from the brief." : `Built the ${noun} from the brief.`);
-    if (overBudget()) return refuse(`The ${noun} already cost more than the $0.50 set aside for it, so it stopped instead of spending more.`);
+    if (overBudget()) return refuse(`The ${noun} already cost more than the $${CREATIVE_MODEL_BUDGET_USD.toFixed(2)} set aside for it, so it stopped instead of spending more.`);
     if(flyer){
       const design=parseFlyerDesign(built.text);
       if(!design)return refuse("The flyer design was incomplete.");
@@ -828,11 +831,11 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
     let checkPrompt = `You are Analyst, checking a ${noun} against the brief it was built from.\n\nThe ${noun}:\n${deliverableText()}\n\nThe facts from the brief (the only facts allowed):\n${factsText(facts)}\n\nList every business name, service, price, phone number and address in the ${noun}, and for each one say whether it is in the facts or not. End with one line: either "ALL FACTS CHECK OUT" or "PROBLEMS:" followed by the list of words that could not be checked. Do not add new facts. A price shown as "price not listed" is fine.`;
     if (upgraded) checkPrompt += "\n" + QUALITY_INSTRUCTIONS + "\nOriginal brief: " + brief + "\nCustomer corrections: " + (p.revisionNote ?? "none");
     if (!withinBudget(OPENAI_MODEL_WORK, checkPrompt, 2000)) {
-      return refuse(`The ${noun} would cost more than the $0.50 set aside for it, so it stopped before spending anything.`);
+      return refuse(`The ${noun} would cost more than the $${CREATIVE_MODEL_BUDGET_USD.toFixed(2)} set aside for it, so it stopped before spending anything.`);
     }
     const check = await chat({ model: OPENAI_MODEL_WORK, messages: [{ role: "user", content: checkPrompt }], ...(upgraded ? { responseSchema: { name: "quality", schema: QUALITY_SCHEMA } } : {}), maxTokens: 2000, reasoningEffort: "low" });
     charge(check, "Analyst", `Checked every word, price and phone number against the brief.`);
-    if (overBudget()) return refuse(`The ${noun} already cost more than the $0.50 set aside for it, so it stopped instead of spending more.`);
+    if (overBudget()) return refuse(`The ${noun} already cost more than the $${CREATIVE_MODEL_BUDGET_USD.toFixed(2)} set aside for it, so it stopped instead of spending more.`);
     p.checkText = stripCodeFences(check.text);
     p.steps[p.steps.length - 1].detail = upgraded ? qualitySummary(p.checkText) : p.checkText.slice(-300);
     return { ...p, stage: upgraded && p.revisions > 0 ? CREATIVE_STAGE_REAUDIT : CREATIVE_STAGE_AUDIT };
@@ -851,11 +854,11 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
     if(flyer)fixPrompt=flyerPrompt(facts,brief,p.revisionNote)+"\nQuality corrections: "+auditText+"\nAnalyst: "+p.checkText;
     const fixMaxTokens = jobType === "promo-video" ? 1200 : 4000;
     if (!withinBudget(OPENAI_MODEL_WORK, fixPrompt, fixMaxTokens)) {
-      return refuse(`The ${noun} would cost more than the $0.50 set aside for it, so it stopped before spending anything.`);
+      return refuse(`The ${noun} would cost more than the $${CREATIVE_MODEL_BUDGET_USD.toFixed(2)} set aside for it, so it stopped before spending anything.`);
     }
     const fixed = await chat({ model: OPENAI_MODEL_WORK, messages: [{ role: "user", content: fixPrompt }], ...(flyer?{responseSchema:{name:"flyer_design",schema:FLYER_DESIGN_SCHEMA}}:{}), maxTokens: fixMaxTokens });
     charge(fixed, builder, `Revised the ${noun} once, fixing what the Auditor flagged.`);
-    if (overBudget()) return refuse(`The ${noun} already cost more than the $0.50 set aside for it, so it stopped instead of spending more.`);
+    if (overBudget()) return refuse(`The ${noun} already cost more than the $${CREATIVE_MODEL_BUDGET_USD.toFixed(2)} set aside for it, so it stopped instead of spending more.`);
     if(flyer){
       const design=parseFlyerDesign(fixed.text);if(!design)return refuse("The revised flyer was incomplete.");
       try{p.designSvg=renderFlyerSvg(facts,fitFlyerDesign(design,p.image),p.image);p.html=flyerHtml(p.designSvg);}catch(error){return refuse(error instanceof Error?error.message:"The flyer text could not fit.");}
@@ -883,11 +886,11 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
     const isReaudit = p.stage === CREATIVE_STAGE_REAUDIT;
     const prompt = auditPrompt(jobType, facts, deliverableText(), p.checkText) + (upgraded ? "\nOverride the one-line verdict instruction above. " + QUALITY_INSTRUCTIONS + "\nOriginal brief: " + brief + "\nCustomer corrections: " + (p.revisionNote ?? "none") : "");
     if (!withinBudget(OPENAI_MODEL_AUDIT, prompt, 1500)) {
-      return refuse(`The ${noun} would cost more than the $0.50 set aside for it, so it stopped before spending anything.`);
+      return refuse(`The ${noun} would cost more than the $${CREATIVE_MODEL_BUDGET_USD.toFixed(2)} set aside for it, so it stopped before spending anything.`);
     }
     const audit = await chat({ model: OPENAI_MODEL_AUDIT, messages: [{ role: "user", content: prompt }], ...(upgraded ? { responseSchema: { name: "quality", schema: QUALITY_SCHEMA } } : {}), maxTokens: 1500, reasoningEffort: "low" });
     charge(audit, "Auditor", isReaudit ? `Read the revised ${noun} again.` : `Read the ${noun} on a different model, before it reaches you.`);
-    if (overBudget()) return refuse(`The ${noun} already cost more than the $0.50 set aside for it, so it stopped instead of spending more.`);
+    if (overBudget()) return refuse(`The ${noun} already cost more than the $${CREATIVE_MODEL_BUDGET_USD.toFixed(2)} set aside for it, so it stopped instead of spending more.`);
     const auditText = stripCodeFences(audit.text);
     p.steps[p.steps.length - 1].detail = upgraded ? qualitySummary(auditText) : auditText.slice(0, 400);
     const verdict = auditText.replace(/^[^A-Za-z]+/, "");
