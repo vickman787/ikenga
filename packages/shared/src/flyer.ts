@@ -20,6 +20,7 @@ export interface FlyerFacts {
 }
 const escape = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]!));
 const colour = (s: string, fallback: string) => /^#[0-9a-f]{6}$/i.test(s) ? s : fallback;
+const PICTURE_INPUT_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 export const FLYER_DESIGN_SCHEMA = { type: 'object', additionalProperties: false, properties: { headline: { type: 'string' }, subheading: { type: 'string' }, details: { type: 'string' }, accent: { type: 'string' }, background: { type: 'string' } }, required: ['headline', 'subheading', 'details', 'accent', 'background'] };
 export function parseFlyerDesign(text: string): FlyerDesign | null {
     try {
@@ -79,6 +80,35 @@ function label(text: string, x: number, y: number, width: number, size: number, 
         throw new Error('The flyer contains more text than can fit legibly. Please shorten it or split it into two designs.');
     return `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${fill}">${wrapped.map((line, i) => `<tspan x="${x}" dy="${i ? size * 1.25 : 0}">${escape(line)}</tspan>`).join('')}</text>`;
 }
+function fits(text: string, width: number, startSize: number, maxLines: number): boolean {
+    for (let size = startSize; size >= 14; size -= 2)
+        if (lines(text, Math.max(8, Math.floor(width / (size * .58)))).length <= maxLines) return true;
+    return false;
+}
+/**
+ * Trim the model-written design text (headline, subheading, details) to what
+ * the layout can actually fit, so an over-long field shortens in code instead
+ * of failing the job with "more text than can fit legibly". Facts (business
+ * name, prices, contact) are never touched — the renderer places them
+ * verbatim, so only the model's own wording may be cut, at a word boundary.
+ */
+export function fitFlyerDesign(design: FlyerDesign, image?: string | null): FlyerDesign {
+    const withPicture = !!image && PICTURE_INPUT_RE.test(image);
+    const heroWidth = withPicture ? 450 : 840;
+    const trim = (text: string, width: number, startSize: number, maxLines: number): string => {
+        if (!text || fits(text, width, startSize, maxLines)) return text;
+        const words = text.trim().split(/\s+/);
+        let n = words.length - 1;
+        while (n > 0 && !fits(words.slice(0, n).join(' '), width, startSize, maxLines)) n -= 1;
+        return n > 0 ? words.slice(0, n).join(' ') : '';
+    };
+    return {
+        ...design,
+        headline: trim(design.headline, heroWidth, withPicture ? 66 : 88, 3),
+        subheading: trim(design.subheading, heroWidth, 25, 3),
+        details: trim(design.details, 840, 18, 1),
+    };
+}
 export function renderFlyerSvg(facts: FlyerFacts, design: FlyerDesign, image?: string | null): string {
     let accent = colour(design.accent, '#742F3E');
     let background = colour(design.background, '#FFF8EE');
@@ -93,7 +123,7 @@ export function renderFlyerSvg(facts: FlyerFacts, design: FlyerDesign, image?: s
             prices.push({ item: name, price: 'price not listed', listed: false });
     if (prices.length > 14)
         throw new Error('A single flyer supports up to 14 items. Split this price list into separate flyers.');
-    const picture = image && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image) ? image : null;
+    const picture = image && PICTURE_INPUT_RE.test(image) ? image : null;
     // A compact editorial header leaves a consistent area for confirmed offers.
     const top = 730;
     const rowHeight = Math.min(92, Math.floor(440 / Math.max(prices.length, 1)));

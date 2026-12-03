@@ -1,5 +1,5 @@
 const FACTS_SCHEMA={type:'object',additionalProperties:false,properties:{businessName:{type:'string'},whatItDoes:{type:'string'},services:{type:'array',items:{type:'string'}},prices:{type:'array',items:{type:'object',additionalProperties:false,properties:{item:{type:'string'},price:{type:'string'},listed:{type:'boolean'}},required:['item','price','listed']}},contact:{type:'string'},colours:{type:'string'},notes:{type:'string'}},required:['businessName','whatItDoes','services','prices','contact','colours','notes']};
-import { FLYER_DESIGN_SCHEMA, parseFlyerDesign, renderFlyerSvg, flyerHtml } from "@ikenga/shared";
+import { FLYER_DESIGN_SCHEMA, fitFlyerDesign, parseFlyerDesign, renderFlyerSvg, flyerHtml } from "@ikenga/shared";
 import { QUALITY_SCHEMA, QUALITY_INSTRUCTIONS, qualityPassed, qualitySummary, unconfirmedPrices } from "./quality.js";
 /**
  * The creative jobs — the website, the flyers, and the promo video.
@@ -796,7 +796,7 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
     if(flyer){
       const design=parseFlyerDesign(built.text);
       if(!design)return refuse("The flyer design was incomplete.");
-      try {p.designSvg=renderFlyerSvg(facts,design,p.image);p.html=flyerHtml(p.designSvg);}catch(error){return refuse(error instanceof Error?error.message:"The flyer text could not fit.");}
+      try {p.designSvg=renderFlyerSvg(facts,fitFlyerDesign(design,p.image),p.image);p.html=flyerHtml(p.designSvg);}catch(error){return refuse(error instanceof Error?error.message:"The flyer text could not fit.");}
       p.slides=[];p.steps[p.steps.length-1].detail="Created a self-contained print design with a checked text layout.";
     } else if (jobType === "promo-video") {
       const slides = parseSlides(built.text);
@@ -839,7 +839,7 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
   }
 
   function flyerPrompt(facts:CreativeFacts,original:string,note?:string):string {
-    return 'You are Designer, making a refined flyer. Return JSON only: {"headline":"short offer headline","subheading":"one useful line about the business","details":"opening hours and location if supplied","accent":"#RRGGBB","background":"#RRGGBB"}. Business name, services, prices and contact are placed exactly from confirmed facts by the renderer. Do not repeat the price list in the headline or subheading. Use the customer’s colours; choose a dark accent readable behind white text and a light background. No invented claims or missing requested facts. Facts: '+factsText(facts)+'\nOriginal brief: '+original+'\nCorrections: '+(note??'none');
+    return 'You are Designer, making a refined flyer. Return JSON only: {"headline":"short offer headline","subheading":"one useful line about the business","details":"opening hours and location if supplied","accent":"#RRGGBB","background":"#RRGGBB"}. Business name, services, prices and contact are placed exactly from confirmed facts by the renderer. Do not repeat the price list in the headline or subheading. Keep it short so it fits the printed page: headline at most 55 characters, subheading at most 110 characters, details at most 90 characters. Use the customer’s colours; choose a dark accent readable behind white text and a light background. No invented claims or missing requested facts. Facts: '+factsText(facts)+'\nOriginal brief: '+original+'\nCorrections: '+(note??'none');
   }
   async function revise(auditText:string):Promise<CreativeProgress>{
     const priceIssues=upgraded?unconfirmedPrices(deliverableText(),brief+'\n'+(p.revisionNote??'')):[];
@@ -858,7 +858,7 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
     if (overBudget()) return refuse(`The ${noun} already cost more than the $0.50 set aside for it, so it stopped instead of spending more.`);
     if(flyer){
       const design=parseFlyerDesign(fixed.text);if(!design)return refuse("The revised flyer was incomplete.");
-      try{p.designSvg=renderFlyerSvg(facts,design,p.image);p.html=flyerHtml(p.designSvg);}catch(error){return refuse(error instanceof Error?error.message:"The flyer text could not fit.");}
+      try{p.designSvg=renderFlyerSvg(facts,fitFlyerDesign(design,p.image),p.image);p.html=flyerHtml(p.designSvg);}catch(error){return refuse(error instanceof Error?error.message:"The flyer text could not fit.");}
     } else if (jobType === "promo-video") {
       const slides = parseSlides(fixed.text);
       if (!slides) return refuse("The revised slideshow did not come back in a readable shape — try the job again.");

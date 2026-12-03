@@ -254,6 +254,42 @@ describe("runCreative — flyers (fake models)", () => {
   });
 });
 
+describe("runCreative — upgraded flyers (generatorVersion 2)", () => {
+  it("shortens over-long design text in code and delivers the flyer instead of failing", async () => {
+    const longDetails =
+      "Opening hours: Monday to Saturday, 8am to 9pm. We deliver same-day across Lagos and its environs every single week of the year, including public holidays.";
+    const { chat } = fakeChat({
+      "You are Designer, reading": ADA_FACTS,
+      "You are Designer, making a refined flyer": () =>
+        JSON.stringify({
+          headline: "Fresh home cooking, delivered",
+          subheading: "Warm, homely Nigerian meals made daily and delivered across Lagos.",
+          details: longDetails,
+          accent: "#742F3E",
+          background: "#FDF6E3",
+        }),
+      "You are Analyst": JSON.stringify({ verdict: "PASS", issues: [] }),
+      "You are Auditor": JSON.stringify({ verdict: "PASS", issues: [] }),
+    });
+    let p: CreativeProgress = {
+      ...emptyCreativeProgress("A flyer for Ada's Kitchen — jollof rice ₦2,500. WhatsApp 0803 123 4567.", "flyers"),
+      generatorVersion: 2,
+    };
+    while (p.status === "in-progress" && p.stage !== 0) {
+      // Progress survives a JSON round-trip (this is how it is stored
+      // between stages on the server).
+      p = JSON.parse(JSON.stringify(p)) as CreativeProgress;
+      p = await runCreativeStage(p, { chat, image: async () => null });
+    }
+    expect(p.status, `reason: ${p.reason ?? "(none)"}`).toBe("delivered");
+    expect(p.designSvg).toContain("<svg");
+    // The details line is trimmed to the printable budget: the useful
+    // start survives and the overflowing tail does not.
+    expect(p.designSvg).toContain("Opening hours");
+    expect(p.designSvg).not.toContain("public holidays");
+  });
+});
+
 describe("runCreative — promo video (fake models)", () => {
   it("builds a 5-slide motion slideshow from the brief — words, not a video file", async () => {
     const { chat } = slideshowDeps();
