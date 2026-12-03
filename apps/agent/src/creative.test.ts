@@ -334,6 +334,40 @@ describe("build prompts — the no-invention rule", () => {
   });
 });
 
+describe("build prompts — brief colours and exact wording", () => {
+  it("a flyer brief that names colours gets exact colour rules, and the audit checks them and exact sentences", async () => {
+    const facts = JSON.stringify({
+      businessName: "Ada's Kitchen",
+      whatItDoes: "Home cooking and catering in Lekki, Lagos",
+      services: ["Jollof rice", "Small chops"],
+      prices: [{ item: "Jollof rice", price: "₦2,500", listed: true }],
+      contact: "WhatsApp 0803 123 4567, Lekki Phase 1",
+      colours: "burgundy and cream",
+      notes: "Include this exact sentence: 'Call or WhatsApp us today for pricing and delivery.'",
+    });
+    const { chat, calls } = fakeChat({
+      "You are Designer, reading": facts,
+      "You are Designer, making": (prompt) => {
+        const name = businessNameFromPrompt(prompt);
+        return `<!DOCTYPE html><html><head><style>body{background:#FFF8E7;color:#800020}</style></head><body><h1>${name}</h1><p>Home cooking and catering in Lekki</p><table><tr><td>Jollof rice</td><td>₦2,500</td></tr></table><p>Call or WhatsApp us today for pricing and delivery. WhatsApp 0803 123 4567</p></body></html>`;
+      },
+      "You are Analyst": "Jollof rice ₦2,500 — in the facts. ALL FACTS CHECK OUT",
+      "You are Auditor": "PASS\nThe flyer uses burgundy and cream and the exact sentence.",
+    });
+    await runCreative(
+      { brief: "A flyer for Ada's Kitchen in burgundy and cream — jollof rice ₦2,500. Include this exact sentence: 'Call or WhatsApp us today for pricing and delivery.' WhatsApp 0803 123 4567.", jobType: "flyers" },
+      { chat },
+    );
+    const flyerBuild = calls.find((c) => c.prompt.includes("You are Designer, making"))?.prompt ?? "";
+    expect(flyerBuild).toContain("The brief asked for these colours: burgundy and cream");
+    expect(flyerBuild).toContain("Never use pure white #FFFFFF as the background when the brief names cream");
+    expect(flyerBuild).toContain("write it word for word, exactly as written");
+    const audit = calls.find((c) => c.prompt.includes("You are Auditor"))?.prompt ?? "";
+    expect(audit).toContain("a background of pure white when the brief asked for cream is a fail");
+    expect(audit).toContain("it must appear word for word");
+  });
+});
+
 describe("website prompt — the hero design", () => {
   it("the website build prompt asks for a hero, service cards, hours, and a big call button", async () => {
     const { chat, calls } = websiteDeps();
