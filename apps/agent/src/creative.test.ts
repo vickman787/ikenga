@@ -7,6 +7,7 @@ import {
   sanitizeHtml,
   extractHtmlDocument,
   pruneUnknownPriceRows,
+  enforceFlyerFacts,
   buildImagePrompt,
   insertHeroImage,
   HERO_IMAGE_MARKER,
@@ -756,5 +757,55 @@ describe("runCreative — the picture", () => {
     expect(result.html).toContain(`<header class="hero"><img src="${FAKE_IMG}"`);
     expect(result.html.indexOf("<img")).toBeLessThan(result.html.indexOf("<h1>"));
     expect(result.html).not.toContain(HERO_IMAGE_MARKER);
+  });
+});
+
+describe("enforceFlyerFacts", () => {
+  const facts: CreativeFacts = {
+    businessName: "Fuel Solutions",
+    whatItDoes: "Fuel delivery",
+    services: ["Petrol", "Diesel"],
+    prices: [
+      { item: "Petrol", price: "₦1,000", listed: true },
+      { item: "Diesel", price: "₦1,200", listed: true },
+    ],
+    contact: "Call or WhatsApp us today for pricing and delivery. 08162221720",
+    colours: "burgundy #800000 and cream #F5F5DC",
+    notes: "",
+  };
+  it("forces the brief's hex codes over the model's wrong colours", () => {
+    const html = `<!DOCTYPE html><html><head><style>body{background:#FFFFFF;color:#FF0000}h1{color:#FF0000}</style></head><body><h1>Fuel Solutions</h1><p>Call or WhatsApp us today for pricing and delivery. 08162221720</p></body></html>`;
+    const out = enforceFlyerFacts(html, facts);
+    expect(out).toContain("body{background:#F5F5DC !important}");
+    expect(out).toContain("h1,h2,h3{color:#800000 !important}");
+  });
+  it("replaces a reworded contact line with the exact contact from the facts", () => {
+    const html = `<!DOCTYPE html><html><head></head><body><h1>Fuel Solutions</h1><p>Located at your convenience. Contact us: 08162221720</p></body></html>`;
+    const out = enforceFlyerFacts(html, facts);
+    expect(out).toContain("Call or WhatsApp us today for pricing and delivery. 08162221720");
+    expect(out).not.toContain("Located at your convenience");
+    expect(out).not.toContain("Contact us: 08162221720");
+  });
+  it("replaces the 'Contact us | Call or WhatsApp' rewording too", () => {
+    const html = `<!DOCTYPE html><html><head></head><body><h1>Fuel Solutions</h1><p>Contact us: 08162221720 | Call or WhatsApp for pricing and delivery.</p></body></html>`;
+    const out = enforceFlyerFacts(html, facts);
+    expect(out).toContain("Call or WhatsApp us today for pricing and delivery. 08162221720");
+    expect(out).not.toContain("Contact us: 08162221720");
+  });
+  it("appends the contact when the flyer has none at all", () => {
+    const html = `<!DOCTYPE html><html><head></head><body><h1>Fuel Solutions</h1><p>Fuel delivery</p></body></html>`;
+    const out = enforceFlyerFacts(html, facts);
+    expect(out).toContain("<p>Call or WhatsApp us today for pricing and delivery. 08162221720</p>");
+  });
+  it("leaves a flyer alone when the colours and contact are already right", () => {
+    const html = `<!DOCTYPE html><html><head><style>body{background:#F5F5DC}h1{color:#800000}</style></head><body><h1>Fuel Solutions</h1><p>Call or WhatsApp us today for pricing and delivery. 08162221720</p></body></html>`;
+    const out = enforceFlyerFacts(html, facts);
+    expect(out).toContain("Call or WhatsApp us today for pricing and delivery. 08162221720");
+    expect(out).not.toContain("Located at your convenience");
+  });
+  it("does not inject a colour override when the brief names no hex codes", () => {
+    const noHex: CreativeFacts = { ...facts, colours: "burgundy and cream" };
+    const html = `<!DOCTYPE html><html><head></head><body><h1>Fuel Solutions</h1><p>Call or WhatsApp us today for pricing and delivery. 08162221720</p></body></html>`;
+    expect(enforceFlyerFacts(html, noHex)).not.toContain("!important");
   });
 });

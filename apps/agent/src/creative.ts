@@ -452,6 +452,65 @@ function normalizeItemName(text: string): string {
     .trim();
 }
 
+const escapeHtmlText = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/**
+ * Deterministically enforce the brief's brand colours and contact line on a
+ * flyer the model built. The model keeps rewording the contact and swapping
+ * the colours, so the prompt and the Auditor alone do not hold it — this
+ * fixes the HTML in code before it is delivered, the same way
+ * pruneUnknownPriceRows catches an invented price row. Colours are forced
+ * with an !important override; the contact is replaced in place (the block
+ * holding the phone number) or appended as a footer when no phone is found.
+ */
+export function enforceFlyerFacts(html: string, facts: CreativeFacts): string {
+  let out = html;
+  const hexes = [...(facts.colours.match(/#[0-9a-f]{6}/gi) ?? [])];
+  if (hexes.length > 0) {
+    const luminance = (hex: string) => {
+      const rgb = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
+      return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+    };
+    const sorted = [...hexes].sort((a, b) => luminance(a) - luminance(b));
+    const accent = sorted[0];
+    const background = sorted[sorted.length - 1];
+    const override = `<style>body{background:${background} !important}h1,h2,h3{color:${accent} !important}a{color:${accent} !important}</style>`;
+    if (/<\/head\s*>/i.test(out)) out = out.replace(/<\/head\s*>/i, `${override}</head>`);
+    else if (/<body[^>]*>/i.test(out)) out = out.replace(/<body[^>]*>/i, (m) => `${m}${override}`);
+    else out = override + out;
+  }
+  const contact = facts.contact.trim();
+  if (contact) {
+    const visible = out.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+    if (!visible.includes(contact.replace(/\s+/g, " ").trim().toLowerCase())) {
+      const digits = contact.replace(/\D/g, "");
+      const tail = digits.length >= 7 ? digits.slice(-7) : "";
+      let replaced = false;
+      if (tail) {
+        const phonePattern = tail.split("").join("[\\s\\-()]*");
+        const blockRe = new RegExp(
+          `<(p|div|span|h[1-6]|li|footer)\\b[^>]*>[^<]*${phonePattern}[^<]*<\\/(p|div|span|h[1-6]|li|footer)>`,
+          "gi",
+        );
+        out = out.replace(blockRe, (block) => {
+          if (replaced) return block;
+          replaced = true;
+          const tag = block.match(/^<([a-z0-9]+)/i)?.[1] ?? "p";
+          const attrs = block.match(/^<[a-z0-9]+\b([^>]*)>/i)?.[1] ?? "";
+          return `<${tag}${attrs}>${escapeHtmlText(contact)}</${tag}>`;
+        });
+      }
+      if (!replaced) {
+        const footer = `<p>${escapeHtmlText(contact)}</p>`;
+        if (/<\/body\s*>/i.test(out)) out = out.replace(/<\/body\s*>/i, `${footer}</body>`);
+        else out += footer;
+      }
+    }
+  }
+  return out;
+}
+
 function parseSlides(text: string): CreativeSlide[] | null {
   const json = extractJsonObject(text);
   if (!json) return null;
@@ -592,7 +651,7 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
       });
       return { ...p, stage: upgraded ? 6 : CREATIVE_STAGE_BUILD };
     }
-    const factsPrompt = `You are ${builder}, reading a customer's brief for a ${noun} for a small business in Nigeria.\n\nThe brief:\n${brief}\n${p.revisionNote ? "Customer corrections (override earlier facts): " + p.revisionNote : ""}\n\nReply with JSON ONLY, in this shape: {"businessName": "...", "whatItDoes": "...", "services": ["..."], "prices": [{"item": "...", "price": "...", "listed": true}], "contact": "...", "colours": "...", "notes": "..."}.\n\nRules: only use facts from the brief. If the brief does not name the business, leave businessName empty. If a price is not in the brief, do not list it as a price — either leave it out of prices or list it with listed: false and price: "price not listed". Never invent a business name, a price, a phone number, an address or a service. If the brief has no usable facts at all, reply with {"businessName": "", "whatItDoes": "", "services": [], "prices": [], "contact": "", "colours": "", "notes": "no usable facts in the brief"}.`;
+    const factsPrompt = `You are ${builder}, reading a customer's brief for a ${noun} for a small business in Nigeria.\n\nThe brief:\n${brief}\n${p.revisionNote ? "Customer corrections (override earlier facts): " + p.revisionNote : ""}\n\nReply with JSON ONLY, in this shape: {"businessName": "...", "whatItDoes": "...", "services": ["..."], "prices": [{"item": "...", "price": "...", "listed": true}], "contact": "...", "colours": "...", "notes": "..."}.\n\nRules: only use facts from the brief. Copy the contact and the colours exactly as written in the brief, word for word — do not reword, shorten, or paraphrase them. If the brief gives a call-to-action sentence, put that exact sentence in contact, with the phone number after it. If the brief gives colour names or hex codes, put them in colours exactly as written, hex codes included. If the brief does not name the business, leave businessName empty. If a price is not in the brief, do not list it as a price — either leave it out of prices or list it with listed: false and price: "price not listed". Never invent a business name, a price, a phone number, an address or a service. If the brief has no usable facts at all, reply with {"businessName": "", "whatItDoes": "", "services": [], "prices": [], "contact": "", "colours": "", "notes": "no usable facts in the brief"}.`;
     if (!withinBudget(OPENAI_MODEL_WORK, factsPrompt, 1200)) {
       return refuse(`The ${noun} would cost more than the $0.50 set aside for it, so it stopped before spending anything.`);
     }
@@ -752,7 +811,7 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
       // slip that adds an extra row ("Special Offers") is caught here,
       // deterministically, even if the prompt and the Auditor miss it.
       const rawHtml = sanitizeHtml(extractHtmlDocument(built.text));
-      const html = jobType === "flyers" ? pruneUnknownPriceRows(rawHtml, facts) : rawHtml;
+      const html = jobType === "flyers" ? enforceFlyerFacts(pruneUnknownPriceRows(rawHtml, facts), facts) : rawHtml;
       if (html.length < 120 || !/<(h1|h2)[\s>]/.test(html)) {
         return refuse(`The ${noun} did not come back as a finished page — try the job again.`);
       }
@@ -807,7 +866,7 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
       p.steps[p.steps.length - 1].detail = `${slides.length} slides, revised.`;
     } else {
       const rawHtml = sanitizeHtml(extractHtmlDocument(fixed.text));
-      const html = jobType === "flyers" ? pruneUnknownPriceRows(rawHtml, facts) : rawHtml;
+      const html = jobType === "flyers" ? enforceFlyerFacts(pruneUnknownPriceRows(rawHtml, facts), facts) : rawHtml;
       if (html.length < 120 || !/<(h1|h2)[\s>]/.test(html)) return refuse(`The revised ${noun} did not come back as a finished page — try the job again.`);
       p.html = html;
       p.steps[p.steps.length - 1].detail = "Revised once.";
