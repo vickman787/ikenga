@@ -362,9 +362,13 @@ describe("build prompts — brief colours and exact wording", () => {
     expect(flyerBuild).toContain("The brief asked for these colours: burgundy and cream");
     expect(flyerBuild).toContain("Never use pure white #FFFFFF as the background when the brief names cream");
     expect(flyerBuild).toContain("write it word for word, exactly as written");
+    expect(flyerBuild).toContain("Write the contact exactly as it appears in the facts");
+    expect(flyerBuild).toContain("use that exact sentence as the contact line");
     const audit = calls.find((c) => c.prompt.includes("You are Auditor"))?.prompt ?? "";
-    expect(audit).toContain("a background of pure white when the brief asked for cream is a fail");
+    expect(audit).toContain("A background of pure white when the brief asked for cream is a fail");
     expect(audit).toContain("it must appear word for word");
+    expect(audit).toContain("the flyer never needs to print hex codes");
+    expect(audit).toContain("The contact line must match the facts' contact wording exactly");
   });
 });
 
