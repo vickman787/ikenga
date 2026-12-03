@@ -192,7 +192,7 @@ describe("runCreative — website (fake models)", () => {
     expect(auditorCalls).toBe(2);
   });
 
-  it("refuses instead of spending past the $0.50 cap", async () => {
+  it("refuses instead of spending past the $1.00 cap", async () => {
     const { chat, calls } = fakeChat({
       "You are Designer, reading": ADA_FACTS,
       "You are Designer, building": (prompt) => {
@@ -202,17 +202,17 @@ describe("runCreative — website (fake models)", () => {
       "You are Analyst": "ALL FACTS CHECK OUT",
       "You are Auditor": "PASS\nFine.",
     });
-    // Every call costs $0.60 — past the cap on the first call's worst case.
+    // Every call costs $1.10 — past the cap on the first call's worst case.
     const expensiveChat = async (input: Parameters<typeof chat>[0]): Promise<OpenAIReply> => {
       const reply = await chat(input);
-      return { ...reply, costUsd: 0.6, usage: { promptTokens: 100000, completionTokens: 100000, totalTokens: 200000 } };
+      return { ...reply, costUsd: 1.1, usage: { promptTokens: 100000, completionTokens: 100000, totalTokens: 200000 } };
     };
     const result = await runCreative(
       { brief: "A one-page website for Ada's Kitchen in Lekki.", jobType: "website" },
       { chat: expensiveChat },
     );
     expect(result.status).toBe("refused");
-    expect(result.reason).toMatch(/\$0\.50/);
+    expect(result.reason).toMatch(/\$1\.00/);
     // It stopped after the one call that overspent — it did not keep going.
     expect(calls.length).toBe(1);
   });

@@ -20,9 +20,9 @@
  *
  * Switched from FortyTwo on 2026-11-23: the FortyTwo models' output
  * quality was not good enough for a perfect job, and the user has
- * credit in his OpenAI console. The CFO's $0.50-per-job model cap and
- * $3.50 loss floor are unchanged — the price table below drives the
- * same budget check.
+ * credit in his OpenAI console. The CFO's $1.00-per-job model cap
+ * (AI_JOB_BUDGET_USD, raised from $0.50 on 2026-12-03) and the $3.50
+ * loss floor stand — the price table below drives the same budget check.
  */
 
 export const OPENAI_BASE_URL = "https://api.openai.com/v1";

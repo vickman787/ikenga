@@ -208,21 +208,21 @@ describe("runReportStage (chunked, one stage per call)", () => {
   });
 });
 
-  it("never spends past the $0.50 budget", async () => {
+  it("never spends past the $1.00 budget", async () => {
     const expensiveChat = async (input: { model: string; messages: { role: string; content: string }[]; maxTokens?: number }): Promise<OpenAIReply> => ({
       model: input.model,
       text: "x".repeat(100),
       usage: { promptTokens: 900_000, completionTokens: 900_000, totalTokens: 1_800_000 },
-      costUsd: 0.4,
+      costUsd: 1.1,
     });
     const result = await runMarketReport(
       { brief: "Compare payment options" },
       { chat: expensiveChat, search: async () => [], searchBing: async () => [], wiki: async () => SOURCES, fetchPage: async () => null },
     );
-    // Each fake call costs $0.40 — the second one takes the run past the
-    // $0.50 cap, so it stops there instead of making more calls.
+    // Each fake call costs $1.10 — past the cap on the first call's worst
+    // case, so it stops there instead of making more calls.
     expect(result.status).toBe("refused");
-    expect(result.reason).toMatch(/\$0.50/);
+    expect(result.reason).toMatch(/\$1\.00/);
     expect(result.report).toBe("");
   });
 });

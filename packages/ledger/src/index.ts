@@ -995,3 +995,4 @@ function rowToDecision(r: Record<string, unknown>): LedgerDecision {
     createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
   };
 }
+export { AI_JOB_BUDGET_USD } from "./stage-state.js";

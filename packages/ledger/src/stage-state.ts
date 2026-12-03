@@ -1,4 +1,9 @@
 import type { StoredReportData } from './index.js';
+/** The most model time one job may spend, lifetime, across retries —
+ * the enforced ceiling behind the runner budget checks. A normal job
+ * uses a fraction of it; the cap exists so a runaway job cannot burn
+ * past the job's $1 price in API costs. */
+export const AI_JOB_BUDGET_USD = 1;
 export interface StageLease {
     token: string;
     expiresAt: number;
@@ -19,7 +24,7 @@ export function reserveStage(r: StoredReportData, status: string, token: string,
     if (status !== 'in-progress' || !active(r, token, now) || r.stageLease!.pendingUsd !== 0 || !Number.isFinite(amount) || amount <= 0)
         return null;
     const reserved = Math.ceil(amount * 1e6) / 1e6;
-    if (money(r.totalCostUsd + reserved) > .5)
+    if (money(r.totalCostUsd + reserved) > AI_JOB_BUDGET_USD)
         return null;
     return { report: { ...r, totalCostUsd: money(r.totalCostUsd + reserved), stageLease: { ...r.stageLease!, pendingUsd: reserved } } };
 }
@@ -34,7 +39,7 @@ export function completeStage(r: StoredReportData, status: string, token: string
         return null;
     const { stageLease: _, ...content } = result;
     const report = { ...content, totalCostUsd: r.totalCostUsd };
-    if (report.totalCostUsd > .5) {
+    if (report.totalCostUsd > AI_JOB_BUDGET_USD) {
         report.status = 'refused';
         report.stage = 0;
         report.reason = 'The job reached its AI spending limit.';
@@ -62,7 +67,7 @@ export function startStage(previous: StoredReportData, status: string, initial: 
         report.totalTokens = previous.totalTokens;
         report.steps = [...previous.steps];
     }
-    if (report.totalCostUsd >= .5)
+    if (report.totalCostUsd >= AI_JOB_BUDGET_USD)
         return null;
     return { report, orderStatus: 'in-progress' };
 }
