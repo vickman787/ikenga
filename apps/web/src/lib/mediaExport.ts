@@ -87,7 +87,7 @@ export function wrapCanvasText(ctx: CanvasRenderingContext2D, text: string, widt
 }
 function drawText(ctx: CanvasRenderingContext2D, text: string, y: number, size: number, maxLines: number, colour: string) {
     let rows: string[] = [];
-    for (; size >= 22; size -= 2) {
+    for (; size >= 18; size -= 2) {
         ctx.font = `700 ${size}px Arial`;
         rows = wrapCanvasText(ctx, text, 610);
         if (rows.length <= maxLines)

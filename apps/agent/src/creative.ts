@@ -1,5 +1,5 @@
 const FACTS_SCHEMA={type:'object',additionalProperties:false,properties:{businessName:{type:'string'},whatItDoes:{type:'string'},services:{type:'array',items:{type:'string'}},prices:{type:'array',items:{type:'object',additionalProperties:false,properties:{item:{type:'string'},price:{type:'string'},listed:{type:'boolean'}},required:['item','price','listed']}},contact:{type:'string'},colours:{type:'string'},notes:{type:'string'}},required:['businessName','whatItDoes','services','prices','contact','colours','notes']};
-import { FLYER_DESIGN_SCHEMA, fitFlyerDesign, parseFlyerDesign, renderFlyerSvg, flyerHtml } from "@ikenga/shared";
+import { FLYER_DESIGN_SCHEMA, fitFlyerDesign, fitSlides, parseFlyerDesign, renderFlyerSvg, flyerHtml } from "@ikenga/shared";
 import { QUALITY_SCHEMA, QUALITY_INSTRUCTIONS, qualityPassed, qualitySummary, unconfirmedPrices } from "./quality.js";
 /**
  * The creative jobs — the website, the flyers, and the promo video.
@@ -803,7 +803,7 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
       if (!slides) {
         return refuse("The slideshow did not come back in a readable shape — try the job again.");
       }
-      p.slides = slides;
+      p.slides = fitSlides(slides);
       p.html = "";
       p.steps[p.steps.length - 1].detail = `${slides.length} slides: ${slides.map((s) => s.title).join(" · ")}`.slice(0, 400);
     } else {
@@ -862,7 +862,7 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
     } else if (jobType === "promo-video") {
       const slides = parseSlides(fixed.text);
       if (!slides) return refuse("The revised slideshow did not come back in a readable shape — try the job again.");
-      p.slides = slides;
+      p.slides = fitSlides(slides);
       p.steps[p.steps.length - 1].detail = `${slides.length} slides, revised.`;
     } else {
       const rawHtml = sanitizeHtml(extractHtmlDocument(fixed.text));

@@ -290,6 +290,45 @@ describe("runCreative — upgraded flyers (generatorVersion 2)", () => {
   });
 });
 
+describe("runCreative — upgraded promos (generatorVersion 2)", () => {
+  it("trims slide text the video frame cannot draw and delivers instead of shipping an unexportable promo", async () => {
+    const longText =
+      "Fresh hot home cooking delivered fast to your door across Lagos and its environs every single week of the year. We cook every morning and deliver the same day with love and care, and our customers keep coming back for the taste of home. We cook every morning and deliver the same day with love and care, and our customers keep coming back for the taste of home. including weekends, public holidays and late-night orders.";
+    const { chat } = fakeChat({
+      "You are Producer, reading": ADA_FACTS,
+      "You are Producer, putting together": () =>
+        JSON.stringify({
+          slides: [
+            { title: "Real food from Ada's Kitchen", text: "Home cooking in Lekki, made fresh every day." },
+            { title: "Fresh hot home cooking, delivered", text: longText },
+            { title: "What we cook", text: "Jollof rice, small chops, and catering for parties." },
+            { title: "Prices", text: "Jollof rice ₦2,500. Small chops — price not listed." },
+            { title: "Order now", text: "WhatsApp 0803 123 4567, Lekki Phase 1." },
+          ],
+        }),
+      "You are Analyst": JSON.stringify({ verdict: "PASS", issues: [] }),
+      "You are Auditor": JSON.stringify({ verdict: "PASS", issues: [] }),
+    });
+    let p: CreativeProgress = {
+      ...emptyCreativeProgress("A promo video for Ada's Kitchen — jollof rice ₦2,500. WhatsApp 0803 123 4567.", "promo-video"),
+      generatorVersion: 2,
+    };
+    while (p.status === "in-progress" && p.stage !== 0) {
+      p = JSON.parse(JSON.stringify(p)) as CreativeProgress;
+      p = await runCreativeStage(p, { chat, image: async () => null });
+    }
+    expect(p.status, `reason: ${p.reason ?? "(none)"}`).toBe("delivered");
+    expect(p.slides).toHaveLength(5);
+    // The over-long slide is trimmed to the frame's real budget: the useful
+    // start survives, the overflowing tail does not.
+    expect(p.slides[1].text.startsWith("Fresh hot home cooking")).toBe(true);
+    expect(p.slides[1].text).not.toContain("public holidays");
+    // Fitting slides are untouched, word for word.
+    expect(p.slides[2].text).toBe("Jollof rice, small chops, and catering for parties.");
+    expect(p.slides[4].text).toBe("WhatsApp 0803 123 4567, Lekki Phase 1.");
+  });
+});
+
 describe("runCreative — promo video (fake models)", () => {
   it("builds a 5-slide motion slideshow from the brief — words, not a video file", async () => {
     const { chat } = slideshowDeps();
