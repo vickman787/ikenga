@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderFlyerSvg, parseFlyerDesign, flyerHtml } from './flyer.js';
+import { renderFlyerSvg, parseFlyerDesign, flyerHtml, fitFlyerDesign } from './flyer.js';
 const facts = { businessName: 'Ada’s Kitchen', whatItDoes: 'Food shop in Lagos', services: ['Jollof rice', 'Chicken'], prices: [{ item: 'Jollof rice', price: '₦2,500', listed: true }, { item: 'Chicken', price: '₦2,000', listed: true }], contact: 'Call 0803 123 4567', colours: 'Burgundy and cream' };
 const design = { headline: 'Your lunch, sorted.', subheading: 'Jollof rice and chicken in Lagos.', details: 'Monday–Saturday, 9am–8pm', accent: '#742F3E', background: '#FFF8EE' };
 describe('Exportable flyer artwork', () => {
@@ -7,4 +7,6 @@ describe('Exportable flyer artwork', () => {
     it('escapes model text and rejects remote imagery', () => { const svg = renderFlyerSvg({ ...facts, businessName: '<script>bad()</script>' }, design, 'https://example.com/tracker.jpg'); expect(svg).not.toContain('<script>'); expect(svg).not.toContain('tracker.jpg'); expect(svg).toContain('&lt;script&gt;'); });
     it('refuses a price list too long to fit legibly', () => { expect(() => renderFlyerSvg({ ...facts, services: Array.from({ length: 20 }, (_, i) => 'Service ' + i) }, design)).toThrow('14 items'); });
     it('validates the layout instructions and falls back from unsafe colours', () => { expect(parseFlyerDesign(JSON.stringify({ ...design, accent: 'url(https://bad)' }))?.accent).toBe('#742F3E'); expect(parseFlyerDesign('not json')).toBeNull(); });
+    it('shortens model design text the layout cannot fit instead of failing the flyer', () => { const longDetails = 'Opening hours: Monday to Saturday, 8am to 9pm. We deliver same-day across Lagos and its environs every single week of the year, including public holidays.'; expect(() => renderFlyerSvg(facts, { ...design, details: longDetails })).toThrow('more text than can fit'); const fitted = fitFlyerDesign({ ...design, details: longDetails }); expect(() => renderFlyerSvg(facts, fitted)).not.toThrow(); expect(fitted.details.length).toBeLessThan(longDetails.length); expect(fitted.details).toContain('Opening hours'); expect(fitted.accent).toBe('#742F3E'); expect(fitted.background).toBe('#FFF8EE'); expect(fitted.headline).toBe(design.headline); expect(fitted.subheading).toBe(design.subheading); });
+    it('leaves a design that already fits untouched', () => { expect(fitFlyerDesign(design)).toEqual(design); expect(fitFlyerDesign({ ...design, headline: 'X'.repeat(100) })).toEqual({ ...design, headline: 'X'.repeat(100) }); });
 });
