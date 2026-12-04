@@ -52,6 +52,59 @@ These are **illustrative product explainers**, created for the submission. They 
 
 The promo export is a video made from delivered slides. Product voiceover is not included in the current exporter. Generated websites are downloadable pages; buying a job does not register a domain or deploy a separate customer website automatically.
 
+## Example briefs
+
+These brief shapes pass the team's checks first time. The rules they follow: exact prices for every service; the contact on the **Contact to show** field exactly as it should appear (the flyer prints it word for word); colours as hex codes when exact shades matter; hours and the address on their own lines; and anything in quotes is printed word for word — keep quoted sentences short. A price with no fixed amount is written "price not listed".
+
+### Flyers — barbershop handout
+
+Form fields: **Business name** Fresh Cuts Barbershop · **Contact to show** `Walk in or book on WhatsApp, 0803 123 4567` · **Who is it for?** `Men and boys in Surulere, Lagos` · **What should people do?** `Walk in or book on WhatsApp` · **Brand colours and style** `Burgundy #742F3E and cream #FDF6E3, bold and clean` · **Where will you use the flyer?** `A4 handout for the shop counter and customers' phones`
+
+Description box:
+
+```text
+A barbershop for men and boys in Surulere, Lagos — sharp cuts without waiting all day.
+Services and prices: Haircut ₦3,000; Beard trim ₦1,500; Kids cut ₦2,000; Home service ₦5,000 (we come to you anywhere in Surulere).
+Opening hours: Monday to Saturday, 8am to 8pm.
+Address: 14 Adeniran Ogunsanya Street, Surulere, Lagos.
+```
+
+### Website — food vendor landing page
+
+Form fields: **Business name** Mama Ngozi Kitchen · **Contact to show** `Call or WhatsApp 0803 345 6789 to order` · **Who is it for?** `Office workers ordering lunch in Ikoyi` · **What should people do?** `Call or WhatsApp to order` · **Brand colours and style** `Green #1B5E20 and cream #FDF6E3` · **Website sections and references** `Hero with a menu photo, service cards with prices, opening hours and location, big contact button`
+
+Description box:
+
+```text
+Mama Ngozi Kitchen cooks home-style Nigerian meals in Ikoyi, Lagos — jollof rice, peppered goat meat and weekend party trays, delivered the same day.
+Services and prices: Jollof rice platter ₦3,500; Peppered goat meat ₦5,000; Party trays ₦25,000 for 20 plates.
+Opening hours: Monday to Saturday, 8am to 9pm.
+Address: 12 Awolowo Road, Ikoyi, Lagos.
+```
+
+### Promo video — tailor shop
+
+Form fields: **Business name** Zuri Threads · **Contact to show** `WhatsApp 0708 123 4567 to book a fitting` · **Who is it for?** `Young professionals in Abuja` · **What should people do?** `WhatsApp to book a fitting` · **Brand colours and style** `Deep teal #0F4C5C and cream #FDF6E3` · **Promo audience and story** `Instagram-savvy shoppers; open on the wait, end on the booking line`
+
+Description box:
+
+```text
+Zuri Threads makes custom outfits for young professionals in Abuja — measured at home, ready in five days.
+Services and prices: Custom dress ₦20,000; Agbada set ₦45,000; Alterations ₦5,000; Home measuring visit ₦7,500.
+Opening hours: Monday to Saturday, 10am to 7pm.
+Address: Suite 4, Aminu Kano Crescent, Wuse II, Abuja.
+```
+
+### Market report — payment providers
+
+Form fields: **Businesses or market to research** `Paystack, Flutterwave and Moniepoint` · **Location and time period** `Nigeria; the last 12 months` · **Decision this research should help you make** `Choose a payment provider for a retail shop`
+
+Description box:
+
+```text
+Compare Paystack, Flutterwave and Moniepoint for a small retail shop in Lagos: settlement times, transaction fees on card and transfer payments, and what each provider needs to sign up. Finish with a recommendation for a shop that sells online and in store.
+```
+
 ## How a creative job works
 
 1. **Choose a service and describe the business.** Guided brief fields collect the audience, goal, contact, brand, and service-specific facts. Confirmed prices and contact details are used to check the result.
