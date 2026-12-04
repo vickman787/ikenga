@@ -5,7 +5,7 @@ export const sampleFacts = {
  prices: [{item:'Jollof bowl',price:'₦2,500',listed:true},{item:'Fried rice bowl',price:'₦2,500',listed:true},{item:'Grilled chicken',price:'₦2,000',listed:true}],
  contact: 'Order: orders@example.test', colours: 'Burgundy, cream and warm peach'
 };
-export const sampleDesign = { headline: 'Make room for a better lunch.', subheading: 'Jollof bowls, fried rice and grilled chicken. Made for your office lunch in Lekki.', details: 'Monday–Friday · Lekki, Lagos', accent: '#742F3E', background: '#FFF8EE' };
+export const sampleDesign = { headline: 'Make room for a better lunch.', subheading: 'Jollof bowls, fried rice and grilled chicken. Made for your office lunch in Lekki.', hours: 'Monday–Friday', location: 'Lekki, Lagos', accent: '#742F3E', background: '#FFF8EE' };
 export const sampleSlides = [
  { title: 'Your lunch break. Reimagined.', text: 'Meet Sunday Table. Lunch bowls for offices in Lekki.' },
  { title: 'Less planning. More lunch.', text: 'Jollof rice, fried rice and grilled chicken. Choose your lunch.' },
