@@ -297,6 +297,8 @@ describe("runCreative — upgraded flyers (generatorVersion 2)", () => {
     expect(auditorPrompt).toContain("#800000 or #742F3E for burgundy");
     expect(auditorPrompt).toContain("Do not invent extra required phrases that are not in the brief");
     expect(auditorPrompt).toContain("do not count a phrase as missing when it appears inside the present contact line");
+    expect(auditorPrompt).toContain("not writing quality");
+    expect(auditorPrompt).toContain("are notes, not failures, when the information itself is there");
   });
 
   it("delivers a flyer whose headline is at the schema limit, with hours and location intact", async () => {
