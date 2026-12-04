@@ -259,7 +259,7 @@ describe("runCreative — upgraded flyers (generatorVersion 2)", () => {
   it("renders opening hours and a full street address on their own lines, in full", async () => {
     const hours = "Open Monday to Saturday, 8am to 8pm";
     const location = "14 Adeniran Ogunsanya Street, Surulere, Lagos";
-    const { chat } = fakeChat({
+    const { chat, calls } = fakeChat({
       "You are Designer, reading": ADA_FACTS,
       "You are Designer, making a refined flyer": () =>
         JSON.stringify({
@@ -289,6 +289,14 @@ describe("runCreative — upgraded flyers (generatorVersion 2)", () => {
     // survives, unlike the old single details line that cut it.
     expect(p.designSvg).toContain(hours);
     expect(p.designSvg).toContain(location);
+    // The Auditor prompt carries the tolerance rules: named colours accept
+    // reasonable hex renderings, and no extra required phrases are invented
+    // beyond the brief.
+    const auditorPrompt = calls.find((c) => c.prompt.includes("You are Auditor"))?.prompt ?? "";
+    expect(auditorPrompt).toContain("accept any reasonable rendering of the named colours");
+    expect(auditorPrompt).toContain("#800000 or #742F3E for burgundy");
+    expect(auditorPrompt).toContain("Do not invent extra required phrases that are not in the brief");
+    expect(auditorPrompt).toContain("do not count a phrase as missing when it appears inside the present contact line");
   });
 
   it("delivers a flyer whose headline is at the schema limit, with hours and location intact", async () => {
@@ -569,10 +577,15 @@ describe("build prompts — brief colours and exact wording", () => {
     expect(flyerBuild).toContain("Write the contact exactly as it appears in the facts");
     expect(flyerBuild).toContain("use that exact sentence as the contact line");
     const audit = calls.find((c) => c.prompt.includes("You are Auditor"))?.prompt ?? "";
-    expect(audit).toContain("A background of pure white when the brief asked for cream is a fail");
+    expect(audit).toContain("Fail only for a clearly different colour: pure white #FFFFFF where the brief asked for cream");
+    expect(audit).toContain("accept any reasonable rendering of the named colours");
+    expect(audit).toContain("#800000 or #742F3E for burgundy");
     expect(audit).toContain("it must appear word for word");
+    expect(audit).toContain("differences in case, hyphenation");
     expect(audit).toContain("the flyer never needs to print hex codes");
-    expect(audit).toContain("The contact line must match the facts' contact wording exactly");
+    expect(audit).toContain("The contact line is placed in code from the facts' contact wording");
+    expect(audit).toContain("Do not invent extra required phrases that are not in the brief");
+    expect(audit).toContain("do not count a phrase as missing when it appears inside the present contact line");
   });
 });
 
