@@ -56,17 +56,17 @@ The promo export is a video made from delivered slides. Product voiceover is not
 
 These brief shapes pass the team's checks first time. The rules they follow: exact prices for every service; the contact on the **Contact to show** field exactly as it should appear (the flyer prints it word for word); colours as hex codes when exact shades matter; hours and the address on their own lines; and anything in quotes is printed word for word — keep quoted sentences short. A price with no fixed amount is written "price not listed".
 
-### Flyers — barbershop handout
+### Flyers — cleaning service handout
 
-Form fields: **Business name** Fresh Cuts Barbershop · **Contact to show** `Walk in or book on WhatsApp, 0803 123 4567` · **Who is it for?** `Men and boys in Surulere, Lagos` · **What should people do?** `Walk in or book on WhatsApp` · **Brand colours and style** `Burgundy #742F3E and cream #FDF6E3, bold and clean` · **Where will you use the flyer?** `A4 handout for the shop counter and customers' phones`
+Form fields: **Business name** Sparkle Homes Cleaning · **Contact to show** `Call or WhatsApp 0812 345 6789 to book a clean` · **Who is it for?** `Busy families and small offices in Gbagada, Lagos` · **What should people do?** `Call or WhatsApp to book a clean` · **Brand colours and style** `Sky blue #0369A1 and off-white #FAFAF5, fresh and tidy` · **Where will you use the flyer?** `A4 handout for estates and offices`
 
 Description box:
 
 ```text
-A barbershop for men and boys in Surulere, Lagos — sharp cuts without waiting all day.
-Services and prices: Haircut ₦3,000; Beard trim ₦1,500; Kids cut ₦2,000; Home service ₦5,000 (we come to you anywhere in Surulere).
-Opening hours: Monday to Saturday, 8am to 8pm.
-Address: 14 Adeniran Ogunsanya Street, Surulere, Lagos.
+Sparkle Homes Cleaning keeps homes and small offices in Gbagada, Lagos spotless — trusted staff, own equipment and supplies.
+Services and prices: Standard apartment clean ₦15,000; Deep clean ₦25,000; Move-in or move-out clean ₦35,000; Weekly office cleaning ₦40,000 per visit.
+Opening hours: Monday to Saturday, 8am to 6pm.
+Address: 22 Adekunle Banjo Avenue, Gbagada, Lagos.
 ```
 
 ### Website — food vendor landing page
