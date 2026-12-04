@@ -10,6 +10,7 @@ import {
   enforceFlyerFacts,
   buildImagePrompt,
   insertHeroImage,
+  extractBriefContact,
   HERO_IMAGE_MARKER,
   CREATIVE_MODEL_BUDGET_USD,
   type CreativeProgress,
@@ -255,16 +256,17 @@ describe("runCreative — flyers (fake models)", () => {
 });
 
 describe("runCreative — upgraded flyers (generatorVersion 2)", () => {
-  it("shortens over-long design text in code and delivers the flyer instead of failing", async () => {
-    const longDetails =
-      "Opening hours: Monday to Saturday, 8am to 9pm. We deliver same-day across Lagos and its environs every single week of the year, including public holidays.";
+  it("renders opening hours and a full street address on their own lines, in full", async () => {
+    const hours = "Open Monday to Saturday, 8am to 8pm";
+    const location = "14 Adeniran Ogunsanya Street, Surulere, Lagos";
     const { chat } = fakeChat({
       "You are Designer, reading": ADA_FACTS,
       "You are Designer, making a refined flyer": () =>
         JSON.stringify({
           headline: "Fresh home cooking, delivered",
           subheading: "Warm, homely Nigerian meals made daily and delivered across Lagos.",
-          details: longDetails,
+          hours,
+          location,
           accent: "#742F3E",
           background: "#FDF6E3",
         }),
@@ -283,10 +285,136 @@ describe("runCreative — upgraded flyers (generatorVersion 2)", () => {
     }
     expect(p.status, `reason: ${p.reason ?? "(none)"}`).toBe("delivered");
     expect(p.designSvg).toContain("<svg");
-    // The details line is trimmed to the printable budget: the useful
-    // start survives and the overflowing tail does not.
-    expect(p.designSvg).toContain("Opening hours");
-    expect(p.designSvg).not.toContain("public holidays");
+    // Hours and location each get their own line: the full address
+    // survives, unlike the old single details line that cut it.
+    expect(p.designSvg).toContain(hours);
+    expect(p.designSvg).toContain(location);
+  });
+
+  it("delivers a flyer whose headline is at the schema limit, with hours and location intact", async () => {
+    const headline = "Fresh home cooking, delivered fast every single day of the week without any delay at all today.";
+    expect(headline.length).toBeLessThanOrEqual(100);
+    const { chat } = fakeChat({
+      "You are Designer, reading": ADA_FACTS,
+      "You are Designer, making a refined flyer": () =>
+        JSON.stringify({
+          headline,
+          subheading: "Warm, homely Nigerian meals made daily and delivered across Lagos.",
+          hours: "Monday to Saturday, 8am to 9pm",
+          location: "Lekki Phase 1, Lagos",
+          accent: "#742F3E",
+          background: "#FDF6E3",
+        }),
+      "You are Analyst": JSON.stringify({ verdict: "PASS", issues: [] }),
+      "You are Auditor": JSON.stringify({ verdict: "PASS", issues: [] }),
+    });
+    let p: CreativeProgress = {
+      ...emptyCreativeProgress("A flyer for Ada's Kitchen — jollof rice ₦2,500. WhatsApp 0803 123 4567.", "flyers"),
+      generatorVersion: 2,
+    };
+    while (p.status === "in-progress" && p.stage !== 0) {
+      p = JSON.parse(JSON.stringify(p)) as CreativeProgress;
+      p = await runCreativeStage(p, { chat, image: async () => null });
+    }
+    expect(p.status, `reason: ${p.reason ?? "(none)"}`).toBe("delivered");
+    // The headline is the model's own wording, so it may wrap or shrink;
+    // the hours and location are facts and survive in full.
+    expect(p.designSvg).toContain("Fresh home cooking");
+    expect(p.designSvg).toContain("Monday to Saturday, 8am to 9pm");
+    expect(p.designSvg).toContain("Lekki Phase 1, Lagos");
+  });
+
+  it("takes the contact from the brief's labelled line when the model reads the wrong field", async () => {
+    const brief = [
+      "Customer brief",
+      "Business name: Fresh Cuts Barbershop",
+      "Contact to show: Call or WhatsApp us today for pricing and delivery, 0803 123 4567",
+      "Who is it for?: Men and boys in Surulere",
+      "What should people do?: Walk in or book on WhatsApp, open Monday to Saturday 8am to 8pm",
+      "Brand colours and style: Burgundy and cream, bold and clean",
+      "Requested work and confirmed facts:",
+      "A flyer for my barbershop — haircut ₦3,000, beard trim ₦1,500. Open Monday to Saturday, 8am to 8pm. 14 Adeniran Ogunsanya Street, Surulere, Lagos.",
+    ].join("\n");
+    // The model reads the contact from "What should people do?" instead
+    // of the labelled contact line — the live failure, replayed here.
+    const misreadFacts = JSON.stringify({
+      businessName: "Fresh Cuts Barbershop",
+      whatItDoes: "Barbershop for men and boys in Surulere",
+      services: ["Haircut", "Beard trim"],
+      prices: [
+        { item: "Haircut", price: "₦3,000", listed: true },
+        { item: "Beard trim", price: "₦1,500", listed: true },
+      ],
+      contact: "Walk in or book on WhatsApp, 0803 123 4567",
+      colours: "Burgundy and cream",
+      notes: "Open Monday to Saturday, 8am to 8pm. 14 Adeniran Ogunsanya Street, Surulere, Lagos.",
+    });
+    const { chat } = fakeChat({
+      "You are Designer, reading": misreadFacts,
+      "You are Designer, making a refined flyer": () =>
+        JSON.stringify({
+          headline: "Sharp cuts, no long wait",
+          subheading: "A barbershop for men and boys in Surulere.",
+          hours: "Open Monday to Saturday, 8am to 8pm",
+          location: "14 Adeniran Ogunsanya Street, Surulere, Lagos",
+          accent: "#742F3E",
+          background: "#FDF6E3",
+        }),
+      "You are Analyst": JSON.stringify({ verdict: "PASS", issues: [] }),
+      "You are Auditor": JSON.stringify({ verdict: "PASS", issues: [] }),
+    });
+    let p: CreativeProgress = {
+      ...emptyCreativeProgress(brief, "flyers"),
+      generatorVersion: 2,
+    };
+    while (p.status === "in-progress" && p.stage !== 0) {
+      p = JSON.parse(JSON.stringify(p)) as CreativeProgress;
+      p = await runCreativeStage(p, { chat, image: async () => null });
+    }
+    expect(p.status, `reason: ${p.reason ?? "(none)"}`).toBe("delivered");
+    expect(p.facts?.contact).toBe("Call or WhatsApp us today for pricing and delivery, 0803 123 4567");
+    // The contact wraps across two lines in the artwork, so check the
+    // visible text, not one unbroken string.
+    const visible = (p.designSvg ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    expect(visible).toContain("Call or WhatsApp us today for pricing and delivery, 0803 123 4567");
+    expect(p.designSvg).not.toContain("Walk in or book on WhatsApp");
+  });
+
+  it("corrects the contact from the brief's labelled line when reusing facts already read", async () => {
+    const brief = "Customer brief\nContact to show: Call or WhatsApp us today for pricing and delivery, 0803 123 4567\nRequested work and confirmed facts:\nA flyer for Fresh Cuts Barbershop.";
+    const wrongFacts: CreativeFacts = {
+      businessName: "Fresh Cuts Barbershop",
+      whatItDoes: "Barbershop",
+      services: ["Haircut"],
+      prices: [{ item: "Haircut", price: "₦3,000", listed: true }],
+      contact: "Walk in or book on WhatsApp, 0803 123 4567",
+      colours: "Burgundy and cream",
+      notes: "",
+    };
+    let p: CreativeProgress = {
+      ...emptyCreativeProgress(brief, "flyers"),
+      generatorVersion: 2,
+      facts: wrongFacts,
+    };
+    p = await runCreativeStage(p, {
+      chat: async () => {
+        throw new Error("no model call expected — the facts are reused");
+      },
+      image: async () => null,
+    });
+    expect(p.facts?.contact).toBe("Call or WhatsApp us today for pricing and delivery, 0803 123 4567");
+    expect(p.stage).toBe(6);
+  });
+});
+
+describe("extractBriefContact", () => {
+  it("reads the labelled contact line and ignores a freehand brief", () => {
+    expect(extractBriefContact("Customer brief\nContact to show: Call or WhatsApp us today, 0803 123 4567\nWhat should people do?: Walk in")).toBe(
+      "Call or WhatsApp us today, 0803 123 4567",
+    );
+    expect(extractBriefContact("A flyer for Ada's Kitchen. WhatsApp 0803 123 4567.")).toBeNull();
+    expect(extractBriefContact("Contact to show:   \nBusiness: X")).toBeNull();
+    expect(extractBriefContact("contact to show: call 0803 123 4567")).toBe("call 0803 123 4567");
   });
 });
 

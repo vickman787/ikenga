@@ -126,7 +126,7 @@ it('preserves the total cost across a customer creative revision',()=>{
 
 it('builds and checks a new flyer through separate paid stages and exports the same artwork',async()=>{
  let state={...emptyCreativeProgress('Ada sells Rice for ₦2500. Call 08031234567.','flyers'),generatorVersion:2 as const};let callsThisStage=0;
- const chat=async(input:{responseSchema?:{name:string}})=>{callsThisStage++;if(input.responseSchema?.name==='creative_facts')return reply(JSON.stringify(facts));if(input.responseSchema?.name==='flyer_design')return reply(JSON.stringify({headline:'Rice for your day',subheading:'Food shop',details:'',accent:'#742F3E',background:'#FFF8EE'}));return reply(pass);};
+ const chat=async(input:{responseSchema?:{name:string}})=>{callsThisStage++;if(input.responseSchema?.name==='creative_facts')return reply(JSON.stringify(facts));if(input.responseSchema?.name==='flyer_design')return reply(JSON.stringify({headline:'Rice for your day',subheading:'Food shop',hours:'',location:'',accent:'#742F3E',background:'#FFF8EE'}));return reply(pass);};
  let stages=0;while(state.status==='in-progress'&&stages++<12){callsThisStage=0;state=await runCreativeStage(state,{chat}) as typeof state;expect(callsThisStage).toBeLessThanOrEqual(1);}
  expect(state.status).toBe('delivered');expect(state.designSvg).toContain('₦2500');expect(state.html).toContain(state.designSvg);expect(state.html).toContain(facts.contact);
 });

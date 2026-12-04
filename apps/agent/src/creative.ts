@@ -367,6 +367,34 @@ function parseFacts(text: string): CreativeFacts | null {
 }
 
 /**
+ * The contact line, taken from the brief itself — not from the model's
+ * reading of it. The Hire form writes the contact on its own labelled
+ * line ("Contact to show: ...", see jobBrief.ts), and the model keeps
+ * pulling the contact from the wrong field instead — the "What should
+ * people do?" answer plus the phone number — so the labelled line wins
+ * whenever it is there, the same way enforceFlyerFacts fixes the
+ * contact in code instead of trusting the model. A brief with no
+ * labelled line (typed freehand, tests, the command line) falls back
+ * to the model's reading.
+ */
+export function extractBriefContact(brief: string): string | null {
+  for (const line of brief.split(/\r?\n/)) {
+    const match = line.match(/^contact to show:\s*(.*)$/i);
+    if (match) {
+      const value = match[1].trim();
+      return value.length > 0 ? value : null;
+    }
+  }
+  return null;
+}
+
+/** Override the model's contact with the brief's labelled contact line, when there is one. */
+export function applyBriefContact(facts: CreativeFacts, brief: string): CreativeFacts {
+  const contact = extractBriefContact(brief);
+  return contact ? { ...facts, contact } : facts;
+}
+
+/**
  * The picture prompt — built from the brief's facts only, never
  * invented. One line, so it can travel as a single command argument.
  * It says "no text" because image models render garbled words, and a
@@ -646,7 +674,10 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
   // --- Stage 1: read the brief and pull out the facts. ---
   if (p.stage === CREATIVE_STAGE_FACTS) {
     if (p.facts) {
-      // A revision reuses the facts already read — no new read.
+      // A revision reuses the facts already read — no new read. The
+      // contact is still corrected from the brief's labelled line, so
+      // a job first read before that fix gets the right contact on retry.
+      p.facts = applyBriefContact(p.facts, brief);
       p.steps.push({
         agent: builder,
         what: `Read the brief again — ${p.facts.businessName ? `"${p.facts.businessName}"` : "the business"}: ${p.facts.whatItDoes || "what it does, its services and its contact"}.`,
@@ -679,6 +710,9 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
     if (!facts) {
       return refuse("The brief could not be read clearly — try a shorter brief with the business name, what it does, and how to reach it.");
     }
+    // The contact comes from the brief's own labelled line, not the
+    // model's reading — see extractBriefContact.
+    facts = applyBriefContact(facts, brief);
     p.facts = facts;
     // The read step(s) above carry the cost; fill in what was read.
     p.steps[p.steps.length - 1].what = `Read the brief — ${facts.businessName ? `"${facts.businessName}"` : "the business"}: ${facts.whatItDoes || "what it does, its services and its contact"}.`;
@@ -842,7 +876,7 @@ export async function runCreativeStage(progress: CreativeProgress, deps: RunCrea
   }
 
   function flyerPrompt(facts:CreativeFacts,original:string,note?:string):string {
-    return 'You are Designer, making a refined flyer. Return JSON only: {"headline":"short offer headline","subheading":"one useful line about the business","details":"opening hours and location if supplied","accent":"#RRGGBB","background":"#RRGGBB"}. Business name, services, prices and contact are placed exactly from confirmed facts by the renderer. Do not repeat the price list in the headline or subheading. Keep it short so it fits the printed page: headline at most 55 characters, subheading at most 110 characters, details at most 90 characters. Use the customer’s colours; choose a dark accent readable behind white text and a light background. No invented claims or missing requested facts. Facts: '+factsText(facts)+'\nOriginal brief: '+original+'\nCorrections: '+(note??'none');
+    return 'You are Designer, making a refined flyer. Return JSON only: {"headline":"short offer headline","subheading":"one useful line about the business","hours":"opening hours if supplied","location":"address or area if supplied","accent":"#RRGGBB","background":"#RRGGBB"}. Business name, services, prices and contact are placed exactly from confirmed facts by the renderer. Do not repeat the price list in the headline or subheading. Keep it short so it fits the printed page: headline at most 55 characters, subheading at most 110 characters, hours at most 60 characters, location at most 90 characters. Hours and location are separate fields so each gets its own line — never cram both into one field. Use the customer’s colours; choose a dark accent readable behind white text and a light background. No invented claims or missing requested facts. Facts: '+factsText(facts)+'\nOriginal brief: '+original+'\nCorrections: '+(note??'none');
   }
   async function revise(auditText:string):Promise<CreativeProgress>{
     const priceIssues=upgraded?unconfirmedPrices(deliverableText(),brief+'\n'+(p.revisionNote??'')):[];
@@ -920,8 +954,9 @@ export async function runCreative(input: RunCreativeInput, deps: RunCreativeDeps
   let progress = emptyCreativeProgress(brief, input.jobType, deps.revisionNote);
   if (deps.existingFacts) {
     // A revision reuses the facts already read — no new read, but the
-    // read step still shows what was read.
-    progress.facts = deps.existingFacts;
+    // read step still shows what was read. The contact is still
+    // corrected from the brief's labelled line.
+    progress.facts = applyBriefContact(deps.existingFacts, brief);
     progress.steps.push({
       agent: CREATIVE_BUILDER[input.jobType],
       what: `Read the brief again — ${deps.existingFacts.businessName ? `"${deps.existingFacts.businessName}"` : "the business"}: ${deps.existingFacts.whatItDoes || "what it does, its services and its contact"}.`,

@@ -2,7 +2,10 @@
 export interface FlyerDesign {
     headline: string;
     subheading: string;
-    details: string;
+    /** Opening hours, on its own line under the contact bar. */
+    hours: string;
+    /** Address or area, on its own line under the hours. */
+    location: string;
     accent: string;
     background: string;
 }
@@ -21,11 +24,11 @@ export interface FlyerFacts {
 const escape = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]!));
 const colour = (s: string, fallback: string) => /^#[0-9a-f]{6}$/i.test(s) ? s : fallback;
 const PICTURE_INPUT_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
-export const FLYER_DESIGN_SCHEMA = { type: 'object', additionalProperties: false, properties: { headline: { type: 'string' }, subheading: { type: 'string' }, details: { type: 'string' }, accent: { type: 'string' }, background: { type: 'string' } }, required: ['headline', 'subheading', 'details', 'accent', 'background'] };
+export const FLYER_DESIGN_SCHEMA = { type: 'object', additionalProperties: false, properties: { headline: { type: 'string' }, subheading: { type: 'string' }, hours: { type: 'string' }, location: { type: 'string' }, accent: { type: 'string' }, background: { type: 'string' } }, required: ['headline', 'subheading', 'hours', 'location', 'accent', 'background'] };
 export function parseFlyerDesign(text: string): FlyerDesign | null {
     try {
         const d = JSON.parse(text);
-        if (!d || !['headline', 'subheading', 'details', 'accent', 'background'].every(k => typeof d[k] === 'string') || d.headline.length > 100 || d.subheading.length > 200 || d.details.length > 300)
+        if (!d || !['headline', 'subheading', 'hours', 'location', 'accent', 'background'].every(k => typeof d[k] === 'string') || d.headline.length > 100 || d.subheading.length > 200 || d.hours.length > 100 || d.location.length > 100)
             return null;
         return { ...d, accent: colour(d.accent, '#742F3E'), background: colour(d.background, '#FFF8EE') };
     }
@@ -86,11 +89,21 @@ function fits(text: string, width: number, startSize: number, maxLines: number):
     return false;
 }
 /**
- * Trim the model-written design text (headline, subheading, details) to what
- * the layout can actually fit, so an over-long field shortens in code instead
- * of failing the job with "more text than can fit legibly". Facts (business
- * name, prices, contact) are never touched — the renderer places them
- * verbatim, so only the model's own wording may be cut, at a word boundary.
+ * Trim the model-written design text (headline, subheading, hours,
+ * location) to what the layout can actually fit, so an over-long field
+ * shortens in code instead of failing the job with "more text than can
+ * fit legibly". Facts (business name, prices, contact) are never
+ * touched — the renderer places them verbatim, so only the model's own
+ * wording may be cut, at a word boundary.
+ *
+ * Hours and location are facts too, so they are never crammed into one
+ * shared line: each gets its own line in the footer, and each is capped
+ * by the design schema (100 characters) and the Designer prompt (hours
+ * 60, location 90), while the renderer shrinks type to 14px — so any
+ * value that reaches here fits its line, and this trim is only a last
+ * resort for input that bypassed the schema. A trim that cut an address
+ * would fail the job again on the next check, exactly like the old
+ * single details line did, so the split — not the trim — is the fix.
  */
 export function fitFlyerDesign(design: FlyerDesign, image?: string | null): FlyerDesign {
     const withPicture = !!image && PICTURE_INPUT_RE.test(image);
@@ -106,7 +119,8 @@ export function fitFlyerDesign(design: FlyerDesign, image?: string | null): Flye
         ...design,
         headline: trim(design.headline, heroWidth, withPicture ? 66 : 88, 3),
         subheading: trim(design.subheading, heroWidth, 25, 3),
-        details: trim(design.details, 840, 18, 1),
+        hours: trim(design.hours, 840, 18, 1),
+        location: trim(design.location, 840, 18, 1),
     };
 }
 export function renderFlyerSvg(facts: FlyerFacts, design: FlyerDesign, image?: string | null): string {
@@ -148,7 +162,8 @@ export function renderFlyerSvg(facts: FlyerFacts, design: FlyerDesign, image?: s
         + (prices.length ? rows : label(facts.whatItDoes, 76, 750, 840, 38, 6, '#211C18', 500))
         + '<rect x="44" y="1220" width="912" height="150" rx="24" fill="' + accent + '"/>'
         + label(facts.contact || facts.businessName, 76, 1265, 840, 29, 2, '#FFFFFF', 700)
-        + label(design.details, 76, 1340, 840, 18, 1, '#FFFFFF')
+        + label(design.hours, 76, 1334, 840, 18, 1, '#FFFFFF')
+        + label(design.location, 76, 1356, 840, 18, 1, '#FFFFFF')
         + '</g></svg>';
 
 }
